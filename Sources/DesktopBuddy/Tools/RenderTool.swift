@@ -1,0 +1,136 @@
+import AppKit
+import BuddyCore
+
+/// Offline rendering used for development and packaging:
+///   --render-gallery <out.png>        contact sheet of every state (visual QA)
+///   --render-sequence <state> <dir>   PNG frames of one state over time
+///   --render-icon <out.png> <pixels>  app icon artwork
+enum RenderTool {
+    static func run(_ args: [String]) -> Int32 {
+        if let i = args.firstIndex(of: "--render-gallery"), i + 1 < args.count {
+            let who = i + 2 < args.count ? CharacterID(rawValue: args[i + 2]) ?? .sprig : .sprig
+            return gallery(to: args[i + 1], character: who)
+        }
+        if let i = args.firstIndex(of: "--render-sequence"), i + 2 < args.count,
+           let state = BuddyState(rawValue: args[i + 1]) {
+            return sequence(state, dir: args[i + 2])
+        }
+        if let i = args.firstIndex(of: "--render-icon"), i + 2 < args.count, let px = Int(args[i + 2]) {
+            return icon(to: args[i + 1], pixels: px)
+        }
+        FileHandle.standardError.write("usage: --render-gallery out.png | --render-sequence state dir | --render-icon out.png px\n".data(using: .utf8)!)
+        return 2
+    }
+
+    /// Simulate the animator and a character rig for `seconds` in `state`.
+    static func simulate(_ state: BuddyState, seconds: Double, variant: Int = 0, rig: CharacterRig = SprigRig()) -> (Pose, [Particle]) {
+        let anim = Animator(seed: 3)
+        var inputs = AnimatorInputs()
+        inputs.targetBPM = 122
+        inputs.beatEnergy = 0.8
+        inputs.beatFromMusic = true
+        inputs.beatConfidence = 1
+        if state == .curious || state == .surprise { inputs.lookTarget = Vec2(0.8, 0.2) }
+        if state == .listen || state == .popcorn { inputs.lookTarget = Vec2(-0.6, 0.3) }
+        // Start from idle so blends behave as in the app.
+        var pose = anim.update(dt: 1.0 / 60, inputs: inputs)
+        anim.play(state, variant: variant)
+        var shown = pose
+        anim.anchorProvider = { a, p in rig.anchor(a, pose: shown) }
+        var t = 0.0
+        while t < seconds {
+            if state == .carried { inputs.dragVelocity = 300 * sin(t * 3) }
+            pose = anim.update(dt: 1.0 / 60, inputs: inputs)
+            var info = RigInfo()
+            info.state = anim.state; info.variant = anim.variant; info.elapsed = anim.stateElapsed
+            info.beatPhase = anim.beatClock.phase; info.bpm = anim.beatClock.bpm; info.energy = 0.8; info.music = true
+            info.look = inputs.lookTarget; info.dragVelocity = inputs.dragVelocity; info.roomLeft = 72; info.roomRight = 72; info.anchorX = 0
+            shown = rig.update(dt: 1.0 / 60, pose: pose, info: info)
+            t += 1.0 / 60
+        }
+        return (shown, anim.particles.particles)
+    }
+
+    static func makeContext(_ w: Int, _ h: Int) -> CGContext {
+        CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    }
+
+    static func write(_ ctx: CGContext, to path: String) -> Bool {
+        guard let img = ctx.makeImage() else { return false }
+        let rep = NSBitmapImageRep(cgImage: img)
+        guard let data = rep.representation(using: .png, properties: [:]) else { return false }
+        return (try? data.write(to: URL(fileURLWithPath: path))) != nil
+    }
+
+    static func gallery(to path: String, character: CharacterID) -> Int32 {
+        let samples: [(String, BuddyState, Double, Int)] = [
+            ("idle", .idle, 1.0, 0), ("look around", .lookAround, 1.2, 0), ("stretch", .stretch, 1.5, 0),
+            ("yawn", .yawn, 1.2, 0), ("sit: dangle", .sit, 2.0, 0), ("sit: lap", .sit, 2.0, 1),
+            ("sit: lean back", .sit, 2.0, 2), ("sleep", .sleep, 4.0, 0), ("dance a", .dance, 2.3, 0),
+            ("dance b", .dance, 6.1, 0), ("dance spin", .dance, 9.9, 0), ("listen", .listen, 1.5, 0),
+            ("popcorn reach", .popcorn, 1.55, 0), ("popcorn munch", .popcorn, 2.4, 0), ("surprise", .surprise, 0.35, 0),
+            ("curious", .curious, 1.0, 0), ("happy", .happy, 0.3, 0), ("walk", .walk, 0.9, 1),
+            ("carried", .carried, 0.8, 0), ("land", .land, 0.1, 0),
+        ]
+        let cell = 230, cols = 5
+        let rows = (samples.count + cols - 1) / cols
+        let ctx = makeContext(cell * cols, cell * rows)
+        ctx.setFillColor(CGColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cell * cols, height: cell * rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (i, s) in samples.enumerated() {
+            let col = i % cols, row = rows - 1 - i / cols
+            let ox = CGFloat(col * cell), oy = CGFloat(row * cell)
+            ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1))
+            ctx.stroke(CGRect(x: ox, y: oy, width: CGFloat(cell), height: CGFloat(cell)))
+            let rig = CharacterCatalog.make(character)
+            let (pose, particles) = simulate(s.1, seconds: s.2, variant: s.3, rig: rig)
+            rig.draw(pose: pose, particles: particles, in: ctx,
+                     origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 34), scale: 1.25)
+            (s.0 as NSString).draw(at: NSPoint(x: ox + 8, y: oy + 8),
+                                   withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                                                    .foregroundColor: NSColor.darkGray])
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return write(ctx, to: path) ? 0 : 1
+    }
+
+    static func sequence(_ state: BuddyState, dir: String) -> Int32 {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let renderer = SprigRenderer()
+        for f in 0..<24 {
+            let t = Double(f) * 0.125
+            let (pose, particles) = simulate(state, seconds: t)
+            let ctx = makeContext(260, 240)
+            renderer.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: 130, y: 20), scale: 1.6)
+            _ = write(ctx, to: "\(dir)/\(state.rawValue)-\(String(format: "%02d", f)).png")
+        }
+        return 0
+    }
+
+    static func icon(to path: String, pixels: Int) -> Int32 {
+        let ctx = makeContext(pixels, pixels)
+        let s = CGFloat(pixels)
+        // Rounded-square backdrop in a soft mint, macOS icon proportions.
+        let inset = s * 0.1
+        let rect = CGRect(x: inset, y: inset, width: s - 2 * inset, height: s - 2 * inset)
+        let bg = CGPath(roundedRect: rect, cornerWidth: rect.width * 0.22, cornerHeight: rect.width * 0.22, transform: nil)
+        ctx.addPath(bg)
+        ctx.setFillColor(CGColor(srgbRed: 0.85, green: 0.94, blue: 0.88, alpha: 1))
+        ctx.fillPath()
+        var pose = Pose()
+        pose.eyeHappy = 0
+        pose.mouthSmile = 0.7
+        pose.armLAngle = 0.5
+        pose.armRAngle = 2.3
+        pose.armRBend = 0.2
+        pose.headTilt = 0.08
+        pose.pupilY = 0.2
+        SprigRenderer().draw(pose: pose, particles: [], in: ctx,
+                             origin: CGPoint(x: s / 2, y: inset + s * 0.1), scale: rect.height * 0.68 / 104)
+        return write(ctx, to: path) ? 0 : 1
+    }
+}

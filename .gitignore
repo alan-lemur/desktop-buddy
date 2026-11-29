@@ -1,0 +1,8 @@
+.build/
+build/
+.swiftpm/
+*.xcodeproj
+xcuserdata/
+.DS_Store
+# Concept art used as a design reference; not redistributed with the code.
+Assets/Reference/

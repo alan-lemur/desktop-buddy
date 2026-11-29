@@ -1,0 +1,23 @@
+# Character assets
+
+The four new characters were designed from a concept sheet (kept locally in `Reference/`, not included in the repository).
+
+The characters are not drawn from bitmap sprites. Each one is drawn procedurally in vector
+code from a shared `Pose`, which is what makes smooth in-between motion and physics
+possible (an elastic neck, jiggling wool, physics-driven tails, three creatures colliding).
+A sprite sheet could only swap between fixed poses.
+
+Each folder holds a `gallery.png`: every behavior state rendered from the current code, for
+visual review against the reference. Regenerate them after art changes:
+
+```bash
+.build/release/DesktopBuddy --render-gallery Assets/Alpaca/gallery.png alpaca
+```
+
+| Folder | Character | Code (Mac) | Code (web) |
+| --- | --- | --- | --- |
+| Original | Sprig | `Rendering/SprigRenderer.swift` | `drawSprig` |
+| Alpaca | Alpaca | `Rendering/AnimalRigs.swift` (`AlpacaRig`) | `AlpacaRig` |
+| FluffyBalls | Mochi, Puff and Bun | `Rendering/FluffyBallsRig.swift` | `BallsRig` |
+| Lemur | Lemur | `Rendering/AnimalRigs.swift` (`LemurRig`) | `LemurRig` |
+| SnowFox | Snow Fox | `Rendering/AnimalRigs.swift` (`SnowFoxRig`) | `FoxRig` |

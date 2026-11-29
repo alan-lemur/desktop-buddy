@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Desktop Buddy</string>
+    <key>CFBundleDisplayName</key>
+    <string>Desktop Buddy</string>
+    <key>CFBundleIdentifier</key>
+    <string>app.desktopbuddy.DesktopBuddy</string>
+    <key>CFBundleExecutable</key>
+    <string>DesktopBuddy</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0.1.0</string>
+    <key>CFBundleVersion</key>
+    <string>1</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.2</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Sprig listens to what your Mac is playing so he can dance to music and grab popcorn during videos. Audio is analyzed on this Mac only and is never recorded, saved, or sent anywhere.</string>
+</dict>
+</plist>
