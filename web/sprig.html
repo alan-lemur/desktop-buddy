@@ -1329,12 +1329,294 @@ class BallsRig {
   face() { const b = this.top(); return { x: b.x, y: b.y }; }
 }
 
+// Critters -----------------------------------------------------------------------
+// One data-driven rig for the menagerie (mirrors CritterRig.swift / Critters.swift):
+// each creature is a recipe of parts plus a bit of personality.
+const hexA = (h, a = 1) => { const v = parseInt(h, 16); return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`; };
+function critterSpec(id) {
+  const c = { fur: "", shade: "", belly: "", ink: "4b3a36", inner: "f2b6b0", nose: "3a2d2b", snout: null, accent: "3a3536", hoof: "6b5446", horn: "efe3c8", beak: "f2b544",
+    ears: "pointy", horns: "none", muzzle: "none", tail: "none", limbs: "paws", feet: "paws", extras: [],
+    headR: [21, 18.5], headY: 66, torso: [20, 22], torsoY: 31, earSize: 1, eye: { w: 5.6, h: 6.8, dx: 8, y: 1 }, armLen: 17, legHip: 9,
+    hold: [29, 1.1], hop: 1, sway: 1, floaty: false, birdy: false, sleepyEyes: false, wagFast: false };
+  const set = o => Object.assign(c, o);
+  switch (id) {
+    case "dog": set({ fur: "e9b77a", shade: "c98d4f", belly: "fbecd6", accent: "a8703f", ears: "floppy", muzzle: "snout", tail: "curl", hop: 1.25, wagFast: true, extras: ["chest"] }); break;
+    case "cat": set({ fur: "a3a8b3", shade: "7c8290", belly: "f4f1ee", inner: "f4b6c0", ears: "pointy", muzzle: "cat", tail: "thin", extras: ["whiskers", "chest"], hop: 0.85, sway: 1.3, headR: [22, 18.5] }); break;
+    case "squirrel": set({ fur: "c97a45", shade: "a3582a", belly: "f6e2c8", inner: "eab08c", ears: "pointy", earSize: 0.75, muzzle: "cat", tail: "bushy", extras: ["earFluff", "chest"], hop: 1.35, torso: [18, 20], headY: 62, headR: [19.5, 17] }); break;
+    case "hamster": set({ fur: "f0c27a", shade: "d79d4f", belly: "fff6e6", inner: "f3b0a8", ears: "round", earSize: 0.7, muzzle: "cat", extras: ["pouches", "whiskers", "chest"],
+      torso: [24, 20], torsoY: 26, headY: 52, headR: [22, 18], armLen: 12, legHip: 11, hold: [24, 1.0], hop: 1.1 }); break;
+    case "cow": set({ fur: "fbf8f2", shade: "d8d2c8", belly: "fbf8f2", accent: "3b3536", snout: "f3b6b8", ears: "side", horns: "nubs", muzzle: "wide", tail: "tuft", limbs: "hooves", feet: "hooves", extras: ["spots"], hop: 0.7, torso: [22, 22], hoof: "4a3d38" }); break;
+    case "sheep": set({ fur: "fdf8ee", shade: "ded2bd", belly: "fffdf8", ink: "5a4a40", ears: "side", earSize: 0.85, muzzle: "none", tail: "puff", limbs: "hooves", feet: "hooves", extras: ["wool"], hop: 0.9, torso: [23, 22], hoof: "5a4a40" }); break;
+    case "donkey": set({ fur: "aaa3ab", shade: "847c86", belly: "ebe6ea", accent: "4c4448", snout: "dcd5da", ears: "long", earSize: 1.05, muzzle: "wide", tail: "tuft", limbs: "hooves", feet: "hooves", extras: ["mane", "chest"], hop: 0.8, sway: 0.8 }); break;
+    case "yak": set({ fur: "6b4f3c", shade: "4a3426", belly: "c9b29c", accent: "523a2b", ink: "2f221b", snout: "8a6c57", ears: "side", earSize: 0.8, horns: "curved", muzzle: "wide", tail: "tuft", limbs: "hooves", feet: "hooves",
+      extras: ["shaggy"], hop: 0.65, sway: 0.8, torso: [24, 23], headR: [22, 18], hoof: "2f221b" }); break;
+    case "rabbit": set({ fur: "f4ece4", shade: "d7c8ba", belly: "ffffff", inner: "f5b8c0", ears: "long", muzzle: "cat", tail: "puff", extras: ["whiskers"], hop: 1.6, headR: [20, 17.5], headY: 62 }); break;
+    case "bear": set({ fur: "a0704d", shade: "7a5133", belly: "e2c09a", inner: "d9a882", ears: "round", earSize: 0.85, muzzle: "snout", extras: ["chest"], hop: 0.8, torso: [23, 23], headR: [23, 19.5] }); break;
+    case "elephant": set({ fur: "a9b6c9", shade: "8291a8", belly: "c9d3e1", inner: "e8b8c6", accent: "6e7c91", ears: "elephant", muzzle: "trunk", tail: "tuft", limbs: "hooves", feet: "hooves",
+      extras: ["tusks"], hop: 0.6, sway: 0.9, torso: [23, 23], headR: [22, 19], hoof: "dfe5ee" }); break;
+    case "koala": set({ fur: "a7a9ad", shade: "85878c", belly: "eeeeec", inner: "f7f6f3", nose: "3a3538", ears: "round", earSize: 1.25, muzzle: "koala", extras: ["chest"], sleepyEyes: true, hop: 0.7, headR: [23, 19] }); break;
+    case "deer": set({ fur: "c98f5c", shade: "a56c3d", belly: "f6e6d2", horn: "8a6446", snout: "f6e6d2", nose: "2f2522", ears: "side", horns: "antlers", muzzle: "snout", tail: "puff", limbs: "hooves", feet: "hooves",
+      extras: ["dots", "chest"], hop: 1.15, sway: 1.2, hoof: "5b3f2c", headR: [20, 17.5] }); break;
+    case "raccoon": set({ fur: "9d9ba3", shade: "77757e", belly: "e9e7ea", accent: "3a383e", ears: "pointy", earSize: 0.8, muzzle: "snout", tail: "ringed", extras: ["mask", "whiskers", "chest"], hop: 1.1 }); break;
+    case "chicken": set({ fur: "fffaf2", shade: "e2d8c8", belly: "fffaf2", accent: "e8503f", ink: "5a4a40", ears: "none", muzzle: "beak", tail: "feathers", limbs: "wings", feet: "bird",
+      extras: ["comb"], birdy: true, hop: 1.1, torso: [21, 21], headY: 60, headR: [18, 16.5] }); break;
+    case "duck": set({ fur: "f7d35c", shade: "e0b23a", belly: "fbe48f", beak: "f29a3a", ink: "5a4630", ears: "none", muzzle: "bill", tail: "feathers", limbs: "wings", feet: "webbed",
+      birdy: true, sway: 1.5, hop: 0.9, torso: [21, 20], headY: 58, headR: [18, 16.5] }); break;
+    case "owl": set({ fur: "9b7653", shade: "77583b", belly: "efdcbf", beak: "e9b04a", ears: "tufts", muzzle: "owl", limbs: "wings", feet: "bird", extras: ["disc"],
+      eye: { w: 7.2, h: 7.8, dx: 8.5, y: 0.5 }, torso: [22, 24], torsoY: 30, headY: 62, headR: [22, 18], hop: 0.8, sway: 0.7 }); break;
+    case "fish": set({ fur: "f7964a", shade: "d9702a", belly: "ffd3a8", accent: "f9b27a", ears: "none", muzzle: "none", tail: "fin", limbs: "fins", feet: "none", extras: ["scales"],
+      floaty: true, torso: [0, 0], headY: 40, headR: [24, 23], eye: { w: 6.6, h: 7.6, dx: 8.5, y: 4 }, armLen: 11, hold: [18, 0.95] }); break;
+    default: return null;
+  }
+  return c;
+}
+class CritterRig {
+  constructor(id) {
+    const s = this.s = critterSpec(id), h = x => "#" + x;
+    this.col = { fur: h(s.fur), shade: hexA(s.shade, 0.5), belly: h(s.belly), ink: h(s.ink), inner: h(s.inner), nose: h(s.nose), accent: h(s.accent),
+      hoof: h(s.hoof), horn: h(s.horn), beak: h(s.beak), snout: h(s.snout || s.belly) };
+    this.ex = new Set(s.extras);
+    this.t = 0; this.acc = new Accel(); this.ear = new Spring(90, 5); this.trunk = new Spring(60, 4); this.puff = new Spring(160, 6);
+    this.wag = 0; this.wagRate = 2; this.headDX = 0; this.flap = 0; this.nextFlap = 4;
+    this.tail = { thin: [8, 4.2, 100, 7], bushy: [8, 7.2, 90, 7], ringed: [8, 4.6, 105, 7.5], tuft: [5, 4.2, 120, 7], curl: [4, 4.5, 160, 8] }[s.tail];
+    this.tail = this.tail ? new Chain(...this.tail) : null;
+  }
+  update(dt, pose, info) {
+    this.t += dt; const s = this.s, p = { ...pose }, st = info.state, t = this.t;
+    p.rootY *= s.hop; p.lean *= s.sway; p.headTilt *= 0.8 + 0.2 * s.sway;
+    if (s.sleepyEyes && st !== "surprise" && st !== "alarm") p.eyeOpen *= 0.82;
+    if (s.floaty && st !== "carried") { p.rootY = p.rootY * 0.6 + (14 - 6 * p.sit) + 2.5 * Math.sin(t * 2.1); p.lean += 0.05 * Math.sin(t * 1.3); }
+    if (s.birdy) {
+      const target = st === "walk" ? (fract(info.elapsed * 1.8) < 0.5 ? 2.5 : -1.5) : st === "idle" ? Math.max(0, Math.sin(t * 0.7)) * 1.2 : 0;
+      this.headDX = approach(this.headDX, target * ((info.look ? info.look.x : 1) >= 0 ? 1 : -1), 18, dt);
+    }
+    if (s.limbs === "wings" && (st === "happy" || st === "alarm" || st === "surprise")) { p.armLAngle += 0.25 * Math.sin(t * 30); p.armRAngle += 0.25 * Math.sin(t * 30 + 1); }
+    const a = this.acc.feed(p.rootX + p.lean * 40, p.rootY, dt);
+    this.ear.step(p.headTilt * 0.8, -a.ay * 0.004 - a.ax * 0.003, dt);
+    this.trunk.step(-p.lean * 2 - p.headTilt, -a.ax * 0.006 - a.ay * 0.002, dt);
+    this.puff.step(0, -a.ay * 0.02, dt);
+    const excited = st === "dance" || st === "happy" || st === "alarm" || st === "curious" || (st === "timer" && info.timer && info.timer.urgency > 0.3);
+    this.wagRate = approach(this.wagRate, excited ? (s.wagFast ? 14 : 6) : st === "sleep" ? 0.4 : 2, 3, dt); this.wag += this.wagRate * dt;
+    if (s.ears === "elephant") { if (t > this.nextFlap) { this.nextFlap = t + 3 + Math.random() * 4; this.flap = 1; } this.flap = Math.max(0, this.flap - dt * 1.2); }
+    const c = this.tail;
+    if (c) {
+      const w = Math.sin(this.wag), sway = Math.sin(t * 1.2) * 0.15, low = st === "sit" || st === "sleep" || st === "popcorn";
+      if (s.tail === "curl") c.setGoal(1.05 + 0.45 * w, 0.55);
+      else if (s.tail === "thin") low ? c.setGoal(-0.15, 0.32) : c.setGoal(0.35 + sway + 0.25 * w * (excited ? 1 : 0.3), 0.22);
+      else if (s.tail === "bushy") low ? c.setGoal(1.0, 0.02) : c.setGoal(1.5 + sway * 0.5 + 0.2 * w * (excited ? 1 : 0.2), -0.1);
+      else if (s.tail === "ringed") low ? c.setGoal(-0.3, 0.38) : c.setGoal(-0.55 + sway + 0.3 * w * (excited ? 1 : 0.3), 0.3);
+      else if (s.tail === "tuft") c.setGoal(-1.2 + 0.35 * w * (excited ? 1 : 0.4), -0.08);
+      c.step(dt, a.ax, a.ay * (s.floaty ? 0.3 : 1));
+    }
+    return p;
+  }
+  draw(ctx, p, parts, ox, oy, scale, dpr) {
+    const s = this.s, C2 = this.col;
+    ctx.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * ox, dpr * oy); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.globalAlpha = 1;
+    if (s.floaty) { const air = Math.min(Math.max(p.rootY, 0) / 40, 0.6); fillP(ctx, ellPath(p.rootX, 1.5, s.torso[0] * 1.2 * (1 - air * 0.5) + 14, 2.4), `rgba(0,0,0,${0.1 * (1 - air)})`); }
+    else shadow(ctx, p, s.torso[0] * 2.6);
+    const back = rootFrame(ctx, p);
+    ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx); ctx.restore();
+    this.drawLegs(ctx, p);
+    bodyFrame(ctx, p);
+    const lF = p.armLAngle < -0.15 || p.armLAngle > 2, rF = p.armRAngle < -0.15 || p.armRAngle > 2;
+    if (!lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (!rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend);
+    this.drawTorso(ctx, p, back);
+    ctx.save(); ctx.translate(p.turn * 4 + this.headDX, s.headY - p.headNod * 4); ctx.rotate(-p.headTilt); this.drawHead(ctx, p, back); ctx.restore();
+    if (!back) held(ctx, p, 0, 0, 0.9, 0, s.hold[0], s.hold[1]);
+    if (lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend);
+    ctx.restore(); ctx.restore();
+    for (const q of parts) particle(ctx, q);
+  }
+  drawTail(ctx) {
+    const s = this.s, C2 = this.col, ty = s.torsoY - s.torso[1] * 0.55, tx = s.torso[0] * 0.55, c = this.tail;
+    if (s.tail === "curl" || s.tail === "thin") {
+      const sp = smoothSpine(c.points(tx, ty)), w = s.tail === "curl" ? 5.5 : 4.2;
+      strokeP(ctx, sp, C2.ink, w + 3); strokeP(ctx, sp, C2.fur, w);
+    } else if (s.tail === "bushy") {
+      const pts = c.points(tx - 4, ty + 2), w = [5, 9, 12, 13.5, 14, 13.5, 12, 9, 5], outer = tailShape(pts, w, 0.08, this.t * 3);
+      paint(ctx, outer, C2.fur, C2.ink); ctx.save(); ctx.clip(outer);
+      fillP(ctx, tailShape(pts.map(q => [q[0] - 1.5, q[1] + 1]), w.map(x => x * 0.45), 0, 0), C2.belly); ctx.restore();
+    } else if (s.tail === "ringed") {
+      const pts = c.points(tx, ty); strokeP(ctx, smoothSpine(pts), C2.ink, 9);
+      for (let i = 0; i < pts.length - 1; i++) { ctx.lineCap = i === pts.length - 2 ? "round" : "butt"; strokeP(ctx, linePath([pts[i], pts[i + 1]]), i % 2 === 0 ? C2.fur : C2.accent, 6.2); }
+      ctx.lineCap = "round";
+    } else if (s.tail === "tuft") {
+      const pts = c.points(tx, ty + 4), sp = smoothSpine(pts); strokeP(ctx, sp, C2.ink, 4.4); strokeP(ctx, sp, C2.fur, 2.2);
+      const e = pts[pts.length - 1]; paint(ctx, fluff(e[0], e[1] - 1, 3.2, 4, 7, 0.6), C2.accent, C2.ink, 1.1);
+    } else if (s.tail === "puff") paint(ctx, fluff(tx + 4, ty + 2 + this.puff.x * 3, 6, 5.5, 9, 0.8, this.t * 2, 0.15), C2.belly, C2.ink, 1.4);
+    else if (s.tail === "feathers") {
+      ctx.save(); ctx.translate(tx + 2, ty + 6); ctx.rotate(0.15 * Math.sin(this.wag) + this.puff.x * 0.2);
+      [0.35, 0.85, 1.35].forEach((a, i) => { ctx.save(); ctx.rotate(-a + 0.8); paint(ctx, ellPath(7, 0, 8 - i, 3.6), i === 1 ? C2.shade : C2.fur, C2.ink, 1.3); ctx.restore(); });
+      ctx.restore();
+    } else if (s.tail === "fin") {
+      ctx.save(); ctx.translate(s.headR[0] - 3, s.headY - 2); ctx.rotate(0.35 * Math.sin(this.wag * 1.5));
+      const f = new Path2D(); f.moveTo(0, 0); f.quadraticCurveTo(8, 1, 15, 11); f.quadraticCurveTo(10, 6, 11, 0); f.quadraticCurveTo(10, -6, 15, -11); f.quadraticCurveTo(8, -1, 0, 0);
+      paint(ctx, f, C2.accent, C2.ink, 1.4); ctx.restore();
+    }
+  }
+  drawLegs(ctx, p) {
+    const s = this.s, C2 = this.col; if (s.feet === "none") return;
+    for (const side of [-1, 1]) {
+      const g = legPts(side, p, [s.legHip, 14], [13, 6], 18);
+      if (s.feet === "bird" || s.feet === "webbed") {
+        softLimb(ctx, limbPath(g.hx, g.hy + 4, g.hx, (g.hy + g.fy) / 2, g.fx, g.fy), 1.6, C2.beak, C2.ink);
+        if (s.feet === "webbed") { const w = linePath([[g.fx - 1, g.fy + 1], [g.fx + side * 7, g.fy - 1.5], [g.fx - side * 3, g.fy - 1.5]]); w.closePath(); paint(ctx, w, C2.beak, C2.ink, 1.2); }
+        else for (const a of [-0.7, 0, 0.7]) softLimb(ctx, linePath([[g.fx, g.fy], [g.fx + Math.sin(a) * 4.5 + side * 1.5, g.fy - 1.5]]), 1.2, C2.beak, C2.ink);
+      } else if (s.feet === "hooves") {
+        softLimb(ctx, limbPath(g.hx, g.hy, g.hx, (g.hy + g.fy) / 2, g.fx, g.fy), 7.5, C2.fur, C2.ink);
+        paint(ctx, ellPath(g.fx + side * 0.8, g.fy - 0.5, 4.6, 3.2), C2.hoof, C2.ink, 1.3);
+      } else {
+        softLimb(ctx, limbPath(g.hx, g.hy, g.hx, (g.hy + g.fy) / 2, g.fx, g.fy), 8, C2.fur, C2.ink);
+        paint(ctx, ellPath(g.fx + side * 1.5, g.fy, 5.4, 3.4), C2.fur, C2.ink, 1.4);
+      }
+    }
+  }
+  drawArm(ctx, side, a, bend) {
+    const s = this.s, C2 = this.col, round = s.torso[0] <= 0;
+    const q = armPts(side, a, bend, side * (round ? s.headR[0] * 0.92 : s.torso[0] * 0.85), round ? s.headY - 6 : s.torsoY + s.torso[1] * 0.42, s.armLen);
+    if (s.limbs === "wings" || s.limbs === "fins") {
+      const dx = q.hx - q.sx, dy = q.hy - q.sy, len = Math.max(Math.hypot(dx, dy), 1), k = s.limbs === "fins" ? 0.75 : 1;
+      ctx.save(); ctx.translate(q.sx, q.sy); ctx.rotate(Math.atan2(dy, dx));
+      const w = new Path2D(); w.moveTo(-2, 0); w.quadraticCurveTo(len * 0.45 * k, 9 * k, len * k + 2, 0); w.quadraticCurveTo(len * 0.45 * k, -7 * k, -2, 0);
+      paint(ctx, w, s.limbs === "fins" ? C2.accent : C2.fur, C2.ink, 1.4);
+      if (s.limbs === "wings") for (const f of [0.45, 0.7]) strokeP(ctx, linePath([[len * f, -2.5], [len * f + 3, 1.5]]), C2.shade, 1.1);
+      ctx.restore();
+    } else {
+      softLimb(ctx, limbPath(q.sx, q.sy, q.cx, q.cy, q.hx, q.hy), s.limbs === "hooves" ? 6.8 : 6.4, C2.fur, C2.ink);
+      if (s.limbs === "hooves") paint(ctx, ellPath(q.hx, q.hy, 3.9, 3.3), C2.hoof, C2.ink, 1.2);
+      else paint(ctx, ellPath(q.hx, q.hy, 3.7, 3.7), C2.fur, C2.ink, 1.3);
+    }
+  }
+  drawTorso(ctx, p, back) {
+    const s = this.s, C2 = this.col, ex = this.ex, [rx, ry] = s.torso, y = s.torsoY; if (rx <= 0) return;
+    const fluffy = ex.has("wool") || ex.has("shaggy"), body = fluffy ? fluff(0, y, rx, ry, 18, 1.4, this.t * 3, 0.15) : ellPath(0, y, rx, ry);
+    paint(ctx, body, C2.fur, C2.ink); ctx.save(); ctx.clip(body);
+    fillP(ctx, ellPath(p.turn * 4 + rx * 0.3, y - ry * 0.75, rx * 1.1, ry * 0.45), C2.shade);
+    if (!back) {
+      if (ex.has("chest") || !fluffy) fillP(ctx, ellPath(p.turn * 5, y - ry * 0.12, rx * 0.62, ry * 0.72), C2.belly);
+      if (ex.has("scales")) for (let r = 0; r < 3; r++) for (let c = -1; c <= 1; c++) { const a = new Path2D(); a.arc(c * 7 + (r % 2) * 3.5 + p.turn * 4, y + 6 - r * 7, 3.6, Math.PI * 1.1, Math.PI * 1.9); strokeP(ctx, a, C2.shade, 1.1); }
+      if (ex.has("disc")) for (let r = 0; r < 3; r++) for (let c = -1; c <= 1; c++) { if (r === 2 && c !== 0) continue;
+        const cx = c * 6 + p.turn * 4, cy = y + 4 - r * 6; strokeP(ctx, linePath([[cx - 2.2, cy + 1], [cx, cy - 1], [cx + 2.2, cy + 1]]), C2.shade, 1.1); }
+    }
+    if (ex.has("spots")) for (const [x, yy, a, b] of [[-11, 8, 6, 5], [10, -6, 5, 6.5], [-4, -14, 4, 3]]) fillP(ctx, ellPath(x - p.turn * 3, y + yy, a, b), C2.accent);
+    if (ex.has("dots")) for (const [x, yy] of [[-12, 9], [-6, 13], [8, 11], [13, 5], [-14, 2]]) fillP(ctx, ellPath(x, y + yy, 1.6, 1.4), "rgba(255,250,240,0.9)");
+    ctx.restore();
+  }
+  drawHead(ctx, p, back) {
+    const s = this.s, C2 = this.col, ex = this.ex, [rx, ry] = s.headR, e = s.earSize, fx = p.turn * 3, earSwing = this.ear.x * 0.6 + this.ear.v * 0.01;
+    const curve = (x0, y0, cx, cy, x1, y1) => { const q = new Path2D(); q.moveTo(x0, y0); q.quadraticCurveTo(cx, cy, x1, y1); return q; };
+    for (const side of [-1, 1]) {
+      if (s.horns === "nubs") softLimb(ctx, curve(side * rx * 0.4, ry * 0.8, side * rx * 0.62, ry * 0.85, side * rx * 0.62, ry + 6), 3.6, C2.horn, C2.ink);
+      if (s.horns === "curved") softLimb(ctx, curve(side * rx * 0.55, ry * 0.65, side * (rx + 7), ry * 0.3, side * (rx + 8), ry + 8), 4.6, C2.horn, C2.ink);
+      if (s.horns === "antlers") {
+        const an = curve(side * rx * 0.35, ry * 0.85, side * rx * 0.3, ry + 8, side * rx * 0.7, ry + 14);
+        an.moveTo(side * rx * 0.42, ry + 6); an.lineTo(side * rx * 0.85, ry + 7); an.moveTo(side * rx * 0.55, ry + 11); an.lineTo(side * rx * 0.3, ry + 15);
+        softLimb(ctx, an, 2.4, C2.horn, C2.ink);
+      }
+      if (s.ears === "long") {
+        ctx.save(); ctx.translate(side * rx * 0.36, ry * 0.7); ctx.rotate(-side * 0.18 - earSwing * (side > 0 ? 1.2 : 0.8));
+        const L = ry * 1.45 * e; paint(ctx, ellPath(0, L * 0.55, 5.6 * e, L * 0.55), C2.fur, C2.ink, 1.4); fillP(ctx, ellPath(0, L * 0.55, 2.8 * e, L * 0.42), C2.inner);
+        if (ex.has("mane")) fillP(ctx, ellPath(0, L, 3.4 * e, L * 0.1), C2.accent);
+        ctx.restore();
+      } else if (s.ears === "side") {
+        ctx.save(); ctx.translate(side * rx * 0.9, ry * 0.35); ctx.rotate(side * (-0.25 + earSwing * 0.5));
+        const l = new Path2D(); l.moveTo(0, 2.5); l.quadraticCurveTo(side * 7 * e, 6 * e, side * 12 * e, -1); l.quadraticCurveTo(side * 7 * e, -4 * e, 0, -3);
+        paint(ctx, l, C2.fur, C2.ink, 1.4); fillP(ctx, ellPath(side * 6 * e, 0.3, 3.5 * e, 1.6 * e), C2.inner); ctx.restore();
+      } else if (s.ears === "elephant") {
+        const f = hump(1 - this.flap, 0, 1) * 0.35;
+        ctx.save(); ctx.translate(side * rx * 0.75, ry * 0.1); ctx.rotate(side * (-0.15 - f - earSwing * 0.3));
+        paint(ctx, ellPath(side * 9 * e, -2, 11 * e, 14 * e), C2.fur, C2.ink, 1.5); fillP(ctx, ellPath(side * 9.5 * e, -2, 7 * e, 10 * e), C2.inner); ctx.restore();
+      } else if (s.ears === "pointy") {
+        ctx.save(); ctx.translate(side * rx * 0.58, ry * 0.62); ctx.rotate(side * -0.32 - this.ear.x * 0.05 * side);
+        const er = new Path2D(); er.moveTo(-6 * e, 0); er.quadraticCurveTo(-4 * e, 9 * e, 0, 14 * e); er.quadraticCurveTo(4 * e, 9 * e, 6 * e, 0); er.closePath();
+        paint(ctx, er, C2.fur, C2.ink, 1.4); fillP(ctx, ellPath(0, 5 * e, 2.6 * e, 4.4 * e), C2.inner);
+        if (ex.has("earFluff")) strokeP(ctx, linePath([[-1, 13 * e], [0, 18 * e], [1.5, 13 * e]]), C2.ink, 1.6);
+        ctx.restore();
+      } else if (s.ears === "round") {
+        const r = ry * 0.42 * e; paint(ctx, ellPath(side * rx * 0.72, ry * 0.72, r, r), C2.fur, C2.ink, 1.4); fillP(ctx, ellPath(side * rx * 0.72, ry * 0.68, r * 0.58, r * 0.58), C2.inner);
+      } else if (s.ears === "tufts") {
+        const tf = linePath([[side * rx * 0.35, ry * 0.8], [side * rx * 0.85, ry + 6 * e], [side * rx * 0.85, ry * 0.4]]); tf.closePath(); paint(ctx, tf, C2.fur, C2.ink, 1.3);
+      }
+    }
+    const head = ellPath(0, 0, rx, ry); paint(ctx, head, C2.fur, C2.ink);
+    if (ex.has("wool")) paint(ctx, fluff(0, ry * 0.62, rx * 0.82, ry * 0.5, 12, 1.3, this.t * 2, 0.1), C2.belly, C2.ink, 1.3);
+    if (ex.has("shaggy")) paint(ctx, fluff(0, ry * 0.55, rx * 0.88, ry * 0.42, 12, 1.5, this.t * 2, 0.15), C2.accent, C2.ink, 1.3);
+    if (ex.has("mane") && s.ears === "long") paint(ctx, fluff(0, ry * 0.85, rx * 0.32, ry * 0.3, 8, 1.2, this.t * 2, 0.15), C2.accent, C2.ink, 1.2);
+    if (ex.has("comb")) { const c = new Path2D(); c.moveTo(-8, ry - 2); [-5, 0, 5].forEach((x, i) => c.quadraticCurveTo(x - 0.5, ry + 9 + (i % 2) * 3, x + 3, ry - 2)); c.closePath(); paint(ctx, c, C2.accent, C2.ink, 1.3); }
+    if (!back) {
+      ctx.save(); ctx.clip(head);
+      if (s.torso[0] <= 0) {
+        fillP(ctx, ellPath(fx, -ry * 0.55, rx * 0.7, ry * 0.45), C2.belly); fillP(ctx, ellPath(fx + rx * 0.3, -ry * 0.95, rx * 1.1, ry * 0.4), C2.shade);
+        if (ex.has("scales")) for (let r = 0; r < 2; r++) for (let c = -1; c <= 1; c++) { const a = new Path2D(); a.arc(c * 7 + (r % 2) * 3.5 + fx, -ry * 0.4 - r * 6, 3.4, Math.PI * 1.1, Math.PI * 1.9); strokeP(ctx, a, C2.shade, 1.1); }
+      }
+      if (ex.has("mask")) {
+        for (const side of [-1, 1]) { ctx.save(); ctx.translate(fx + side * 8.5, s.eye.y); ctx.rotate(side * 0.35); fillP(ctx, ellPath(0, 0, 8.5, 6), C2.accent); ctx.restore(); }
+        strokeP(ctx, linePath([[fx, ry], [fx, 4]]), C2.accent, 3);
+      }
+      if (ex.has("disc")) for (const side of [-1, 1]) fillP(ctx, ellPath(fx + side * 8.5, 0, 10.5, 10), C2.belly);
+      ctx.restore();
+      if (ex.has("pouches")) for (const side of [-1, 1]) paint(ctx, ellPath(side * rx * 0.8 + fx, -ry * 0.45, rx * 0.3, ry * 0.27), C2.belly, C2.ink, 1.2);
+      const skin = ex.has("mask") ? C2.accent : ex.has("disc") ? C2.belly : C2.fur;
+      for (const side of [-1, 1]) dotEye(ctx, fx + side * s.eye.dx, s.eye.y, p, s.eye.w, s.eye.h, skin, C2.ink);
+      blushes(ctx, rx * 0.6, -5, p, 3.2);
+      this.drawMuzzle(ctx, p, fx);
+    }
+    if (s.ears === "floppy") for (const side of [-1, 1]) {
+      ctx.save(); ctx.translate(side * rx * 0.78, ry * 0.55); ctx.rotate(side * (0.12 + earSwing * 0.8));
+      const l = new Path2D(); l.moveTo(-side * 3, 2); l.quadraticCurveTo(side * 9 * e, -2, side * 3, -15 * e); l.quadraticCurveTo(-side * 4, -12 * e, -side * 3, 2);
+      paint(ctx, l, C2.accent, C2.ink, 1.4); ctx.restore();
+    }
+    miniSprout(ctx, 0, ry - 0.5 + (ex.has("wool") ? 3 : 0), p.sproutBend + p.headTilt * 0.4, 0.85);
+  }
+  drawMuzzle(ctx, p, fx) {
+    const s = this.s, C2 = this.col, o = clamp(p.mouthOpen, 0, 1);
+    switch (s.muzzle) {
+      case "none": wMouth(ctx, fx, -7, p, C2.ink, 0.9); break;
+      case "snout": fillP(ctx, ellPath(fx, -7, 9.5, 6.8), C2.snout); fillP(ctx, ellPath(fx, -4, 3.2, 2.3), C2.nose); wMouth(ctx, fx, -8, p, C2.ink, 0.85);
+        if (s.wagFast && o > 0.15) paint(ctx, ellPath(fx + 1, -12.5, 2.2, 3), "#ee7d82", C2.ink, 1); break;
+      case "wide": paint(ctx, ellPath(fx, -8.5, 13, 8), C2.snout, C2.ink, 1.2); for (const side of [-1, 1]) fillP(ctx, ellPath(fx + side * 4.5, -6.5, 1.5, 2), C2.nose);
+        wMouth(ctx, fx, -11.5, p, C2.ink, 0.85); break;
+      case "koala": fillP(ctx, ellPath(fx, -3.5, 5, 6.5), C2.nose); fillP(ctx, ellPath(fx - 1.5, -1, 1.4, 2), "rgba(255,255,255,0.5)"); wMouth(ctx, fx, -11.5, p, C2.ink, 0.8); break;
+      case "cat": { const n = linePath([[fx - 2.2, -3], [fx + 2.2, -3], [fx, -5]]); n.closePath(); paint(ctx, n, C2.inner, C2.ink, 1); wMouth(ctx, fx, -5.5, p, C2.ink, 0.85); break; }
+      case "beak": case "owl": {
+        const w = s.muzzle === "owl" ? 2.6 : 3.4, top = linePath([[fx - w, -2.5], [fx + w, -2.5], [fx, -8 - (s.muzzle === "owl" ? 1 : 0)]]); top.closePath();
+        if (o > 0.1) { const low = linePath([[fx - w * 0.8, -4 - o * 3], [fx + w * 0.8, -4 - o * 3], [fx, -8 - o * 4]]); low.closePath(); paint(ctx, low, C2.beak, C2.ink, 1.1); }
+        paint(ctx, top, C2.beak, C2.ink, 1.2);
+        if (this.ex.has("comb")) paint(ctx, ellPath(fx + 1.5, -11, 2.2, 3.2), C2.accent, C2.ink, 1.1);
+        break;
+      }
+      case "bill":
+        if (o > 0.1) paint(ctx, rrect(fx - 6, -11 - o * 3, 12, 4, 2), C2.beak, C2.ink, 1.1);
+        paint(ctx, rrect(fx - 7.5, -9, 15, 6, 3), C2.beak, C2.ink, 1.3);
+        for (const side of [-1, 1]) fillP(ctx, ellPath(fx + side * 2.5, -4.5, 0.8, 0.6), C2.ink); break;
+      case "trunk": {
+        wMouth(ctx, fx + 8, -10, p, C2.ink, 0.7);
+        if (this.ex.has("tusks")) for (const side of [-1, 1]) { const tk = new Path2D(); tk.moveTo(fx + side * 5, -8); tk.quadraticCurveTo(fx + side * 4, -13, fx + side * 7, -15); softLimb(ctx, tk, 2.2, C2.horn, C2.ink); }
+        const sw = clamp(this.trunk.x, -1, 1), tr = new Path2D(); tr.moveTo(fx, -2);
+        tr.quadraticCurveTo(fx - sw * 3, -12, fx + sw * 6, -18); tr.quadraticCurveTo(fx + sw * 6 + 1, -23, fx + sw * 6 + 5 + o * 3, -16 + o * 4);
+        softLimb(ctx, tr, 6.5, C2.fur, C2.ink);
+        for (const y of [-7, -11]) strokeP(ctx, linePath([[fx - 2.5 - sw, y], [fx + 2.5 - sw, y]]), C2.shade, 1);
+        break;
+      }
+    }
+    if (this.ex.has("whiskers")) for (const side of [-1, 1]) [-0.5, 1.5].forEach((dy, i) => strokeP(ctx, linePath([[fx + side * 6, -5 - i], [fx + side * 14, -5 + dy]]), C2.ink, 0.8));
+  }
+  hit(ux, uy, p) { const s = this.s, top = s.headY + s.headR[1], cy = p.rootY - 9 * p.sit + top / 2, hw = Math.max(s.torso[0], s.headR[0]) + 10;
+    const dx = (ux - p.rootX) / hw, dy = (uy - cy) / (top / 2 + 6); return dx * dx + dy * dy <= 1; }
+  anchor(kind, p) { const y = p.rootY - 9 * p.sit + this.s.headY; return kind === "mouth" ? { x: p.rootX + 2, y: y - 9 } : { x: p.rootX + 12, y: y + this.s.headR[1] + 8 }; }
+  face(p) { return { x: p.rootX, y: p.rootY - 9 * p.sit + this.s.headY }; }
+}
+const CRITTERS = [["dog", "Dog"], ["cat", "Cat"], ["squirrel", "Squirrel"], ["hamster", "Hamster"], ["cow", "Cow"], ["sheep", "Sheep"], ["donkey", "Donkey"], ["yak", "Yak"], ["rabbit", "Rabbit"],
+  ["bear", "Bear"], ["elephant", "Elephant"], ["koala", "Koala"], ["deer", "Deer"], ["raccoon", "Raccoon"], ["chicken", "Chicken"], ["duck", "Duck"], ["owl", "Owl"], ["fish", "Fish"]];
+
 const CHARACTERS = [
   { id: "sprig", name: "Sprig", make: () => new SprigRig() },
   { id: "alpaca", name: "Alpaca", make: () => new AlpacaRig() },
   { id: "balls", name: "Fluffy Balls", make: () => new BallsRig() },
   { id: "lemur", name: "Lemur", make: () => new LemurRig() },
   { id: "fox", name: "Snow Fox", make: () => new FoxRig() },
+  ...CRITTERS.map(([id, name]) => ({ id, name, make: () => new CritterRig(id) })),
 ];
 
 // ---------- timer & stopwatch (same logic as the Mac app's BuddyTimer) ----------

@@ -15,6 +15,10 @@ enum RenderTool {
            let state = BuddyState(rawValue: args[i + 1]) {
             return sequence(state, dir: args[i + 2])
         }
+        if let i = args.firstIndex(of: "--render-cast"), i + 1 < args.count {
+            let ids = args.dropFirst(i + 2).compactMap { CharacterID(rawValue: $0) }
+            return castSheet(to: args[i + 1], ids: ids.isEmpty ? CharacterID.allCases : ids)
+        }
         if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {
             return timerSheet(to: args[i + 1])
         }
@@ -137,6 +141,33 @@ enum RenderTool {
                 rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 34), scale: 1.25)
                 (("\(id.displayName): \(s.label)") as NSString).draw(at: NSPoint(x: ox + 8, y: oy + 8),
                     withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.darkGray])
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return write(ctx, to: path) ? 0 : 1
+    }
+
+    /// Companions (rows) in a handful of states (columns): a quick look at many characters at once.
+    static func castSheet(to path: String, ids: [CharacterID]) -> Int32 {
+        let states: [(String, BuddyState, Double, Int)] = [("idle", .idle, 1.2, 0), ("happy", .happy, 0.3, 0), ("dance", .dance, 2.3, 0),
+            ("sit", .sit, 2.0, 0), ("sleep", .sleep, 4.0, 0), ("popcorn", .popcorn, 1.6, 0), ("timer", .timer, 1.5, 0), ("carried", .carried, 0.8, 0)]
+        let cell = 170, cols = states.count, rows = ids.count
+        let ctx = makeContext(cell * cols, cell * rows)
+        ctx.setFillColor(CGColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cell * cols, height: cell * rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (r, id) in ids.enumerated() {
+            for (c, st) in states.enumerated() {
+                let ox = CGFloat(c * cell), oy = CGFloat((rows - 1 - r) * cell)
+                ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1)); ctx.stroke(CGRect(x: ox, y: oy, width: CGFloat(cell), height: CGFloat(cell)))
+                var timer = BuddyTimer(); timer.startCountdown(300, now: -120)
+                let rig = CharacterCatalog.make(id)
+                let (pose, particles) = simulate(st.1, seconds: st.2, variant: st.3, rig: rig,
+                                                 timer: st.1 == .timer ? { t in timer.cue(now: t, style: .alarm) } : nil)
+                rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 22), scale: 0.95)
+                ((c == 0 ? "\(id.displayName) · \(st.0)" : st.0) as NSString).draw(at: NSPoint(x: ox + 6, y: oy + 4),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.darkGray])
             }
         }
         NSGraphicsContext.restoreGraphicsState()

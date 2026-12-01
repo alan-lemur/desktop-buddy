@@ -44,7 +44,7 @@ func everyCharacterHandlesEveryState(_ id: CharacterID) {
     }
 }
 
-@Test(arguments: [CharacterID.sprig, .alpaca, .lemur, .snowFox])
+@Test(arguments: CharacterID.allCases.filter { $0 != .fluffyBalls })
 func clickingTheBodyHits(_ id: CharacterID) {
     let rig = CharacterCatalog.make(id)
     let p = run(rig, .idle, seconds: 0.5)
@@ -125,4 +125,29 @@ func clickingTheBodyHits(_ id: CharacterID) {
     #expect(hang[2] < hang[1] && hang[1] < hang[0], "Bun at the bottom, Mochi on top")
     _ = run(rig, .land, seconds: 2)
     #expect(rig.debugBalls.allSatisfy { $0.y < 90 })
+}
+
+// MARK: Critters
+
+@Test func everyNewCreatureHasARecipe() {
+    let custom: Set<CharacterID> = [.sprig, .alpaca, .fluffyBalls, .lemur, .snowFox]
+    for id in CharacterID.allCases where !custom.contains(id) {
+        #expect(CritterSpec.of(id) != nil, "\(id)")
+        #expect(CharacterCatalog.make(id) is CritterRig)
+    }
+}
+
+@Test func fishFloatsAndBirdsStandOnTheGround() {
+    let fish = run(CharacterCatalog.make(.fish), .idle, seconds: 2)
+    #expect(fish.rootY > 8, "the fish swims above the floor")
+    let duck = run(CharacterCatalog.make(.duck), .idle, seconds: 2)
+    #expect(duck.rootY < 3)
+}
+
+@Test func dogsWagFasterWhenHappy() {
+    let dog = CharacterCatalog.make(.dog)
+    var calm = 0.0, happy = 0.0
+    _ = run(dog, .idle, seconds: 3) { _ in calm = max(calm, dog.motion) }
+    _ = run(dog, .dance, seconds: 3) { _ in happy = max(happy, dog.motion) }
+    #expect(happy > calm)
 }

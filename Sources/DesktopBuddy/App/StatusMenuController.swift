@@ -56,6 +56,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let companion = NSMenuItem(title: "Companion", action: nil, keyEquivalent: "")
         let cm = NSMenu()
         for c in CharacterID.allCases {
+            if c == .dog { cm.addItem(.separator()) }     // the originals first, then the menagerie
             let it = check(c.displayName, settings.character == c, #selector(setCharacter(_:)))
             it.representedObject = c.rawValue
             cm.addItem(it)

@@ -21,3 +21,11 @@ visual review against the reference. Regenerate them after art changes:
 | FluffyBalls | Mochi, Puff and Bun | `Rendering/FluffyBallsRig.swift` | `BallsRig` |
 | Lemur | Lemur | `Rendering/AnimalRigs.swift` (`LemurRig`) | `LemurRig` |
 | SnowFox | Snow Fox | `Rendering/AnimalRigs.swift` (`SnowFoxRig`) | `FoxRig` |
+| Menagerie | Dog, Cat, Squirrel, Hamster, Cow, Sheep, Donkey, Yak, Rabbit, Bear, Elephant, Koala, Deer, Raccoon, Chicken, Duck, Owl, Fish | `Rendering/CritterRig.swift` + recipes in `Rendering/Critters.swift` | `CritterRig` + `critterSpec` |
+
+The Menagerie folder has three `cast-*.png` sheets (each creature idle, happy, dancing, sitting,
+sleeping, with popcorn, holding the timer and being carried):
+
+```bash
+.build/release/DesktopBuddy --render-cast Assets/Menagerie/cast-1.png dog cat squirrel hamster cow sheep
+```

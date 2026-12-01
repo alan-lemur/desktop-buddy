@@ -17,7 +17,7 @@ There are no buttons, notifications or text on the character. Everything is cont
 
 ## Companions
 
-Pick one from the menu bar (**Companion ▸ …**). In the web version, use the picker. They all
+Pick one of 23 from the menu bar (**Companion ▸ …**). In the web version, use the picker. They all
 respond to the same things (typing, music and its tempo, speech and video, the cursor,
 inactivity, dragging and clicking), each in its own way.
 
@@ -28,6 +28,34 @@ inactivity, dragging and clicking), each in its own way.
 | **Fluffy Balls** | Three creatures with their own physics, faces and habits: **Puff** (coral, energetic: bounces highest, starts climbs), **Mochi** (cream, calm: slower, content half-closed eyes, usually the one underneath) and **Bun** (blue, mischievous: sly smile, eyes up the others, starts bumps and chases). They stack and sometimes collapse (the bottom one squashes and strains under the weight), bump and roll apart, chase each other, leapfrog over whoever is in the way, cuddle, squabble over who sits on top, sleep in a pile, and dance in formations (in sync, in a wave, rotating in a circle, a three-high bouncing tower, and chaos). When carried they hang in a swinging chain, then tumble down when dropped. |
 | **Lemur** | Energetic and fidgety. Striped tail on spring physics: sways when standing, swings with the dance, lags behind turns and spins, bounces with hops, curls when sitting, wraps around him to sleep. Scratches his head, does little hops, bounds when walking, clings and scrambles when carried. |
 | **Snow Fox** | Graceful and reserved. Smaller hops, softer squash, flowing sway and rounded arm movement. Big fluffy physics tail that swishes and curls, twitching ears, and a curled-up "snowball" when sleeping, with the tail wrapped around. |
+
+### The menagerie
+
+Eighteen more companions, all built from one flexible rig (`CritterRig`) with their own parts
+and personalities:
+
+| Companion | What makes them them |
+| --- | --- |
+| **Dog** | Floppy ears that swing, a curly tail that wags fast when happy, tongue out when excited. Bouncy. |
+| **Cat** | Pointy ears, whiskers, a long thin tail that swishes; graceful sway, smaller hops. |
+| **Squirrel** | A huge bushy tail plume that flicks and swings; ear tufts; the jumpiest of the bunch. |
+| **Hamster** | Round and low, stuffed cheek pouches, tiny arms and feet. |
+| **Cow** | Black spots, little horns, pink muzzle, a tufted tail; calm and steady. |
+| **Sheep** | Fluffy wool body and topknot, a bobbing puff tail. |
+| **Donkey** | Very long ears that swing with every move, a dark mane, tufted tail; a bit stubborn (small hops). |
+| **Yak** | Shaggy dark coat with a fringe, big curved horns; slow and heavy. |
+| **Rabbit** | Long upright ears, twitchy whiskers, a puff tail and the biggest bunny hops. |
+| **Bear** | Big, round ears and a light snout; easygoing. |
+| **Elephant** | A swaying trunk, big ears that flap now and then, little tusks. |
+| **Koala** | Huge fluffy ears, big dark nose, permanently a little sleepy. |
+| **Deer** | Fawn spots, small antlers, a white puff tail; light on their feet. |
+| **Raccoon** | Bandit mask and a ringed tail that swishes. |
+| **Chicken** | Red comb and wattle, flappy wings, chicken feet, and a pecking head bob. |
+| **Duck** | Yellow duckling with an orange bill, webbed feet and a big waddle. |
+| **Owl** | Ear tufts, a facial disc, huge eyes and feathered wings. |
+| **Fish** | A goldfish that swims in the air: it floats and bobs, paddles with its fins, and swishes its tail. |
+
+Everyone does everything: dancing on the beat, popcorn, sleeping, the timer, being carried.
 
 Design reference and per-character review sheets live in [`Assets/`](Assets/README.md).
 
@@ -87,6 +115,7 @@ B=.build/release/DesktopBuddy
 $B --render-gallery out.png          # contact sheet of every animation state
 $B --render-sequence dance frames/   # PNG frames of one state over 3 s
 $B --render-icon icon.png 512        # app icon artwork
+$B --render-cast out.png dog cat     # companions (rows) across several states
 $B --render-timer out.png            # every character with each clock style, hopping and ringing
 open "build/Desktop Buddy.app" --args --start-timer 25s   # start a countdown at launch (or --start-stopwatch)
 $B --analyze some-audio-file.m4a     # print the audio analyzer's timeline for a file
@@ -106,7 +135,7 @@ defaults delete app.desktopbuddy.DesktopBuddy debugLog            # turn it off 
 | --- | --- |
 | Sprig is … | Shows what he's currently doing |
 | Show / Hide Companion | Hides the character and stops all sensing |
-| Companion | Sprig, Alpaca, Fluffy Balls, Lemur or Snow Fox |
+| Companion | Sprig, Alpaca, Fluffy Balls, Lemur, Snow Fox, and 18 more creatures |
 | Timer & Stopwatch | Start a countdown (presets or Custom…) or stopwatch; pause, +1 minute, stop; Clock Style; Alarm Sound |
 | Stop Timer / Dismiss Alarm | Shown while a timer runs (⌘.) |
 | Pause / Resume Reactions | He just idles calmly; audio capture stops (a timer still shows) |

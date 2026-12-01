@@ -60,6 +60,7 @@ public final class SprigRig: CharacterRig {
 
 public enum CharacterID: String, CaseIterable, Sendable {
     case sprig, alpaca, fluffyBalls, lemur, snowFox
+    case dog, cat, squirrel, hamster, cow, sheep, donkey, yak, rabbit, bear, elephant, koala, deer, raccoon, chicken, duck, owl, fish
 
     public var displayName: String {
         switch self {
@@ -68,6 +69,7 @@ public enum CharacterID: String, CaseIterable, Sendable {
         case .fluffyBalls: return "Fluffy Balls"
         case .lemur: return "Lemur"
         case .snowFox: return "Snow Fox"
+        default: return rawValue.prefix(1).uppercased() + rawValue.dropFirst()
         }
     }
 
@@ -83,6 +85,7 @@ public enum CharacterCatalog {
         case .fluffyBalls: return FluffyBallsRig()
         case .lemur: return LemurRig()
         case .snowFox: return SnowFoxRig()
+        default: return CritterRig(CritterSpec.of(id)!)
         }
     }
 }
