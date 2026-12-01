@@ -56,6 +56,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         menu.addItem(item(settings.isVisible ? "Hide Companion" : "Show Companion", #selector(toggleVisible), key: "h"))
+        menu.addItem(hatMenu())
         let companion = NSMenuItem(title: "Companion", action: nil, keyEquivalent: "")
         let cm = NSMenu()
         for c in CharacterID.allCases {
@@ -116,6 +117,42 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(item("Bring Companion Back to This Screen", #selector(resetPosition)))
         menu.addItem(.separator())
         menu.addItem(item("Quit Desktop Buddy", #selector(quit), key: "q"))
+    }
+
+    /// Hats, grouped by style. Each companion keeps its own.
+    private func hatMenu() -> NSMenuItem {
+        let who = settings.character, current = settings.hat(for: who)
+        let root = NSMenuItem(title: "Hat: " + (Hats.find(current)?.name ?? "None"), action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        let none = check("No Hat", current == nil, #selector(setHat(_:))); none.representedObject = ""
+        m.addItem(none)
+        m.addItem(item("Surprise Me", #selector(randomHat)))
+        m.addItem(.separator())
+        for g in Hats.groups {
+            let gi = NSMenuItem(title: g, action: nil, keyEquivalent: ""), gm = NSMenu()
+            for h in Hats.all where h.group == g {
+                let it = check(h.name, current == h.id, #selector(setHat(_:))); it.representedObject = h.id
+                gm.addItem(it)
+            }
+            gi.submenu = gm
+            if Hats.all.contains(where: { $0.group == g && $0.id == current }) { gi.state = .on }
+            m.addItem(gi)
+        }
+        m.addItem(.separator())
+        let note = NSMenuItem(title: "Each companion keeps its own hat", action: nil, keyEquivalent: ""); note.isEnabled = false
+        m.addItem(note)
+        root.submenu = m
+        return root
+    }
+
+    @objc private func setHat(_ sender: NSMenuItem) {
+        let id = sender.representedObject as? String
+        settings.setHat(id?.isEmpty == false ? id : nil, for: settings.character)
+    }
+
+    @objc private func randomHat() {
+        let current = settings.hat(for: settings.character)
+        settings.setHat(Hats.all.filter { $0.id != current }.randomElement()?.id, for: settings.character)
     }
 
     /// Mode: follow the Mac's Focus, or pick one.

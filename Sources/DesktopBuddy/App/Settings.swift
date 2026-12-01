@@ -65,6 +65,14 @@ final class Settings {
         set { if let v = newValue { d.set(v, forKey: "lockedInUntil") } else { d.removeObject(forKey: "lockedInUntil") }; changed() }
     }
 
+    /// Each companion remembers its own hat (character id → hat id).
+    func hat(for c: CharacterID) -> String? { (d.dictionary(forKey: "hats") as? [String: String])?[c.rawValue] }
+    func setHat(_ hat: String?, for c: CharacterID) {
+        var all = (d.dictionary(forKey: "hats") as? [String: String]) ?? [:]
+        all[c.rawValue] = hat
+        d.set(all, forKey: "hats"); changed()
+    }
+
     var clockStyle: ClockStyle {
         get { ClockStyle(rawValue: d.string(forKey: "clockStyle") ?? "") ?? .alarm }
         set { d.set(newValue.rawValue, forKey: "clockStyle"); changed() }

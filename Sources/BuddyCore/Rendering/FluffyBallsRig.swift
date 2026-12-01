@@ -39,6 +39,7 @@ public final class FluffyBallsRig: CharacterRig {
     private var pending: [(Double, () -> Void)] = []
     private var lastHopPhase = 1.0
     private var headphones = 0.0
+    private var hat: Hat?
     public private(set) var motion = 0.0
 
     public init() {
@@ -402,6 +403,7 @@ public final class FluffyBallsRig: CharacterRig {
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt
+        if hat?.id != info.hat { hat = Hats.find(info.hat) }
         if let ax = info.anchorX {
             if let prev = anchorPrev, abs(ax - prev) < 200 {
                 let d = ax - prev
@@ -452,7 +454,8 @@ public final class FluffyBallsRig: CharacterRig {
             let m = CGMutablePath(); m.move(to: Kit.pt(fx - 3, fy - 4.5)); m.addQuadCurve(to: Kit.pt(fx + 3.6, fy - 3.4), control: Kit.pt(fx + 0.5, fy - 6.4))
             Kit.stroke(ctx, m, ink, 1.3)
         } else { Kit.wMouth(ctx, fx, fy - 4.5, f, ink, 0.9) }
-        Kit.miniSprout(ctx, 0, ry - 1, b.sprout.x, 0.78)
+        if !Hats.coversSprout(hat) { Kit.miniSprout(ctx, 0, ry - 1, b.sprout.x, 0.78) }
+        Hats.draw(hat, in: ctx, halfWidth: rx * 0.8, top: ry - 1.5, sprout: b.sprout.x)
         Props.headphones(ctx, halfWidth: rx + 1, cupY: 1, top: ry + 3, alpha: headphones, scale: 0.85)
     }
 

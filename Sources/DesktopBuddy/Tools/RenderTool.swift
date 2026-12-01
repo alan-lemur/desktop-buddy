@@ -20,6 +20,9 @@ enum RenderTool {
             return castSheet(to: args[i + 1], ids: ids.isEmpty ? CharacterID.allCases : ids)
         }
         if let i = args.firstIndex(of: "--render-food"), i + 1 < args.count { return foodSheet(to: args[i + 1]) }
+        if let i = args.firstIndex(of: "--render-hats"), i + 1 < args.count {
+            return hatSheet(to: args[i + 1], on: i + 2 < args.count ? CharacterID(rawValue: args[i + 2]) : nil)
+        }
         if let i = args.firstIndex(of: "--render-modes"), i + 1 < args.count {
             let ids = args.dropFirst(i + 2).compactMap { CharacterID(rawValue: $0) }
             return modeSheet(to: args[i + 1], ids: ids.isEmpty ? CharacterID.allCases : ids)
@@ -36,7 +39,7 @@ enum RenderTool {
 
     /// Simulate the animator and a character rig for `seconds` in `state`.
     static func simulate(_ state: BuddyState, seconds: Double, variant: Int = 0, rig: CharacterRig = SprigRig(),
-                         timer: ((Double) -> TimerCue?)? = nil, headphones: Bool = false) -> (Pose, [Particle]) {
+                         timer: ((Double) -> TimerCue?)? = nil, headphones: Bool = false, hat: String? = nil) -> (Pose, [Particle]) {
         let anim = Animator(seed: 3)
         var inputs = AnimatorInputs()
         inputs.headphones = headphones
@@ -61,6 +64,7 @@ enum RenderTool {
             info.beatPhase = anim.beatClock.phase; info.bpm = anim.beatClock.bpm; info.energy = 0.8; info.music = true
             info.look = inputs.lookTarget; info.dragVelocity = inputs.dragVelocity; info.roomLeft = 72; info.roomRight = 72; info.anchorX = 0
             info.timer = inputs.timer
+            info.hat = hat
             shown = rig.update(dt: 1.0 / 60, pose: pose, info: info)
             t += 1.0 / 60
         }
@@ -237,6 +241,27 @@ enum RenderTool {
                 ((c == 0 ? "\(id.displayName) · \(m.0)" : m.0) as NSString).draw(at: NSPoint(x: ox + 6, y: oy + 4),
                     withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.darkGray])
             }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return write(ctx, to: path) ? 0 : 1
+    }
+
+    /// Every hat, worn by one companion (or by a different companion each, for variety).
+    static func hatSheet(to path: String, on who: CharacterID?) -> Int32 {
+        let hats = Hats.all, cell = 150, cols = 8, rows = (hats.count + cols - 1) / cols
+        let ctx = makeContext(cell * cols, cell * rows)
+        ctx.setFillColor(CGColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cell * cols, height: cell * rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let cast = CharacterID.allCases.filter { $0 != .fluffyBalls }
+        for (i, hat) in hats.enumerated() {
+            let ox = CGFloat(i % cols * cell), oy = CGFloat((rows - 1 - i / cols) * cell)
+            let id = who ?? cast[i % cast.count]
+            let rig = CharacterCatalog.make(id)
+            let (pose, _) = simulate(.idle, seconds: 1.2, rig: rig, hat: hat.id)
+            rig.draw(pose: pose, particles: [], in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 18), scale: 0.95)
+            (hat.name as NSString).draw(at: NSPoint(x: ox + 5, y: oy + 3), withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: NSColor.darkGray])
         }
         NSGraphicsContext.restoreGraphicsState()
         return write(ctx, to: path) ? 0 : 1

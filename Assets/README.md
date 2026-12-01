@@ -35,3 +35,6 @@ chewing, tummy pat, and a "too full" refusal): `.build/release/DesktopBuddy --re
 
 `Modes/modes-*.png` show every companion in each mode (lying-down sleep, headphones, work, reading
 and a page turn): `.build/release/DesktopBuddy --render-modes Assets/Modes/modes-1.png sprig alpaca`.
+
+`Hats/all-hats-*.png` show all 39 hats (on Sprig, and on a mix of companions):
+`.build/release/DesktopBuddy --render-hats Assets/Hats/all-hats-sprig.png sprig`.

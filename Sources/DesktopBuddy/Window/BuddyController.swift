@@ -244,6 +244,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         info.beatPhase = animator.beatClock.phase; info.bpm = animator.beatClock.bpm; info.energy = inputs.beatEnergy
         info.music = inputs.beatFromMusic; info.look = inputs.lookTarget; info.intensity = inputs.intensity; info.dragVelocity = dragVelocity
         info.timer = inputs.timer
+        info.hat = settings.hat(for: settings.character)
         let half = Double(view.bounds.width / 2 / view.scale) - 6
         info.roomLeft = half; info.roomRight = half
         info.anchorX = Double(panel.frame.midX / view.scale)

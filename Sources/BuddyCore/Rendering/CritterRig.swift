@@ -36,6 +36,7 @@ public final class CritterRig: CharacterRig {
     private var tail: Chain?, headDX = 0.0, flap = 0.0, nextFlap = 4.0, state = BuddyState.idle
     // Body geometry for the frame being drawn (changes while lying down).
     private var curTorso = (0.0, 0.0), curTorsoX = 0.0, curTorsoY = 0.0
+    private var hat: Hat?
     public private(set) var motion = 0.0
 
     init(_ spec: CritterSpec) {
@@ -57,6 +58,7 @@ public final class CritterRig: CharacterRig {
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; state = info.state
+        if hat?.id != info.hat { hat = Hats.find(info.hat) }
         var p = pose
         let st = info.state, k = info.intensity
         p.rootY *= s.hop; p.lean *= s.sway; p.headTilt *= 0.8 + 0.2 * s.sway
@@ -441,7 +443,9 @@ public final class CritterRig: CharacterRig {
                 ctx.restoreGState()
             }
         }
-        Kit.miniSprout(ctx, 0, ry - 0.5 + (s.extras.contains(.wool) ? 3 : 0), p.sproutBend + p.headTilt * 0.4, 0.85)
+        let crown = ry - 0.5 + (s.extras.contains(.wool) ? 3 : 0)
+        if !Hats.coversSprout(hat) { Kit.miniSprout(ctx, 0, crown, p.sproutBend + p.headTilt * 0.4, 0.85) }
+        Hats.draw(hat, in: ctx, halfWidth: rx * 0.85, top: crown, sprout: p.sproutBend + p.headTilt * 0.4)
         Props.headphones(ctx, halfWidth: rx + 1, cupY: 0, top: ry + 5, alpha: p.headphones)
     }
 

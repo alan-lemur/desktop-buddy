@@ -10,10 +10,12 @@ public final class AlpacaRig: CharacterRig {
     private let inner = CGColor.hex("f2b6b0"), hoof = CGColor.hex("8a6a55"), ink = CGColor.hex("5b4636")
     private var t = 0.0, acc = Accel(), neck = Spring(70, 7), headX = Spring(55, 5), woolSpring = Spring(150, 4.5), ear = Spring(90, 5), jig = 0.0
     public private(set) var motion = 0.0
+    private var hat: Hat?
     public init() {}
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; var p = pose
+        if hat?.id != info.hat { hat = Hats.find(info.hat) }
         p.sit = max(p.sit, pose.lie)     // asleep in "kush": legs folded underneath
         acc.feed(pose.rootX - pose.lean * 50, pose.rootY, dt)
         let dancing = info.state == .dance
@@ -72,7 +74,8 @@ public final class AlpacaRig: CharacterRig {
             for s in [-1.0, 1.0] { Kit.dotEye(ctx, fx + s * 7.4, 1.5, f, 5.2, 6.4, skin: wool, ink: ink) }
             Kit.wMouth(ctx, fx, -6.5, f, ink, 0.9)
         }
-        Kit.miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9)
+        if !Hats.coversSprout(hat) { Kit.miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9) }
+        Hats.draw(hat, in: ctx, halfWidth: 17, top: 18.5, sprout: p.sproutBend + p.headTilt * 0.4)
         Props.headphones(ctx, halfWidth: 20, cupY: 0, top: 22, alpha: p.headphones)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 2, 0.9), clock: (0, 27, 1.05), mouth: 37 + 9 * (1 + neck.x) + 14 - 6.5) }
@@ -106,10 +109,12 @@ public final class LemurRig: CharacterRig {
     private var scratch = 0.0, hop = 0.0, nextFidget = 6.0, front = false, spinPrev = 0.0
     private var rng = SeededRandom(seed: UInt64.random(in: 1...UInt64.max))
     public private(set) var motion = 0.0
+    private var hat: Hat?
     public init() {}
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; var p = pose; let st = info.state, k = info.intensity
+        if hat?.id != info.hat { hat = Hats.find(info.hat) }
         p.sit = max(p.sit, pose.lie)
         p.rootY *= 1.25; p.headTilt *= 1.2; p.lean *= 1.1
         if st == .walk { p.rootY = abs(sin(.pi * info.elapsed * 1.8)) * 5 * k }
@@ -205,7 +210,8 @@ public final class LemurRig: CharacterRig {
             Kit.blushes(ctx, 14, -9, p.blush, 2.6)
             Kit.wMouth(ctx, fx, -11, f, ink, 0.7)
         }
-        Kit.miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9)
+        if !Hats.coversSprout(hat) { Kit.miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9) }
+        Hats.draw(hat, in: ctx, halfWidth: 19, top: 17.5, sprout: p.sproutBend + p.headTilt * 0.4)
         Props.headphones(ctx, halfWidth: 22.5, cupY: 0, top: 22, alpha: p.headphones)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, 30, 1.1), mouth: 66 - 11) }
@@ -237,10 +243,12 @@ public final class SnowFoxRig: CharacterRig {
     private let inner = CGColor.hex("c9c7ef"), ink = CGColor.hex("4b4b5e")
     private var t = 0.0, acc = Accel(), tail = Chain(7, 6.4, k: 95, c: 7), ear = Spring(110, 6), curl = 0.0, spinPrev = 0.0
     public private(set) var motion = 0.0
+    private var hat: Hat?
     public init() {}
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; var p = pose; let st = info.state, k = info.intensity
+        if hat?.id != info.hat { hat = Hats.find(info.hat) }
         p.sit = max(p.sit, pose.lie)
         p.rootY *= 0.65; p.stretch *= 0.7; p.headTilt = p.headTilt * 1.3 + sin(t * 0.9) * 0.03
         p.lean = p.lean * 1.15 + sin(t * 1.1) * 0.02 * k
@@ -327,7 +335,8 @@ public final class SnowFoxRig: CharacterRig {
             Kit.fill(ctx, Kit.ellipse(fx, -5.2, 1.8, 1.3), .hex("2d2a35"))
             Kit.wMouth(ctx, fx, -7.6, f, ink, 0.7)
         }
-        Kit.miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85)
+        if !Hats.coversSprout(hat) { Kit.miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85) }
+        Hats.draw(hat, in: ctx, halfWidth: 17, top: 16, sprout: p.sproutBend + p.headTilt * 0.4)
         Props.headphones(ctx, halfWidth: 21, cupY: 0, top: 19, alpha: p.headphones)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, 29, 1.1), mouth: 63 - 7.6) }

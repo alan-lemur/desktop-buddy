@@ -11,6 +11,7 @@ quietly reacts to what you're doing, and never asks for your attention.
 - Drag him anywhere. Click him and he's happy. Otherwise, clicks pass straight through to your apps.
 - Feed him snacks: carrots and other vegetables, fruit, and nuts. He catches them, eats them in
   three bites, and pats his tummy. Every companion has favourites, and gets full if you overdo it.
+- Dress him up: 39 hats, from baseball caps and beanies to top hats, sombreros and a chef's hat.
 - He matches what you're doing on your Mac: curled up asleep in Sleep Focus, headphones on for
   Do Not Disturb, typing on a laptop in Work Focus, reading in Reading Focus. There's also a
   20-minute **Locked In** study mode where he reads quietly and can't be interacted with.
@@ -63,6 +64,24 @@ and personalities:
 Everyone does everything: dancing on the beat, popcorn, sleeping, the timer, being carried.
 
 Design reference and per-character review sheets live in [`Assets/`](Assets/README.md).
+
+## Hats
+
+Pick a hat from the menu bar (**Hat ▸ …**, or **Surprise Me**) or the web version's Hat card.
+Each companion keeps its own hat, so the dog can wear a cowboy hat while the cat keeps its beret.
+
+| Group | Hats |
+| --- | --- |
+| Caps | Baseball cap, Snapback, Trucker hat, Dad hat, Fitted cap, Visor |
+| Classic | Flat cap, Newsboy cap, Fedora, Panama hat, Trilby, Pork pie hat, Bowler hat, Top hat, Cloche hat, Deerstalker |
+| Sun & Outdoors | Cowboy hat, Bucket hat, Boonie hat, Sun hat, Wide-brim hat, Sombrero, Straw hat, Safari hat |
+| Cozy | Beanie, Beret, Ushanka, Aviator hat |
+| Job & Sport | Graduation cap, Chef's hat, Hard hat, Helmet, Riding helmet, Sailor hat |
+| Occasion & Tradition | Pilgrim hat, Fascinator, Turban, Fez, Kufi |
+
+The sprout pokes out of the top of the hat. Hats stay on through everything: dancing, sleeping,
+headphones, eating. They're drawn from shape data in `Rendering/HatData.swift`, which
+`web/sync-hats.py` copies into the web version so both draw exactly the same hats.
 
 ## Modes and Focus
 
@@ -163,6 +182,7 @@ B=.build/release/DesktopBuddy
 $B --render-gallery out.png          # contact sheet of every animation state
 $B --render-sequence dance frames/   # PNG frames of one state over 3 s
 $B --render-icon icon.png 512        # app icon artwork
+$B --render-hats out.png sprig       # all 39 hats on one companion (or omit it for a mix)
 $B --render-modes out.png dog cat    # companions in each mode (sleeping, headphones, work, reading)
 $B --render-food out.png            # every snack, and companions mid-snack
 $B --render-cast out.png dog cat     # companions (rows) across several states
@@ -187,6 +207,7 @@ defaults delete app.desktopbuddy.DesktopBuddy debugLog            # turn it off 
 | Sprig is … | Shows what he's currently doing |
 | Show / Hide Companion | Hides the character and stops all sensing |
 | Companion | Sprig, Alpaca, Fluffy Balls, Lemur, Snow Fox, and 18 more creatures |
+| Hat | 39 hats in six groups, Surprise Me, or No Hat (each companion keeps its own) |
 | Mode | Follow My Focus Mode, or pick Normal / Sleeping / Headphones / Working / Reading |
 | Lock In for 20 Minutes… | A study session: they read quietly and can't be interacted with (⌘L) |
 | Feed | Give a snack (vegetables, fruit, nuts, or Surprise Snack ⌘F); ★ marks favourites |
@@ -335,7 +356,7 @@ window is fully covered, during display sleep, and when hidden.
 `web/DesktopBuddy.html` is a single-file web edition with the same characters and behaviors. Open it in
 any browser. In Chrome or Edge it can also pop the companion out into an always-on-top window
 and listen through the microphone. Edit `web/sprig.html`, then run `python3 web/make-standalone.py`
-to regenerate it.
+to regenerate it (it also syncs the hat shapes from the Mac app).
 
 ## Credits
 

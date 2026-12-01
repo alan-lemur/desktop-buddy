@@ -18,6 +18,7 @@ public struct RigInfo: Sendable {
     public var roomRight = 80.0
     public var anchorX: Double?        // character position in pose units, to keep group members in world space
     public var timer: TimerCue?        // set while a timer runs (the clock to hold, how excited to be)
+    public var hat: String?            // id of the hat they're wearing (see `Hats`)
     public init() {}
 }
 
@@ -45,9 +46,12 @@ public protocol CharacterRig: AnyObject {
 
 /// Sprig, the original character: the existing stateless renderer, unchanged.
 public final class SprigRig: CharacterRig {
-    let renderer = SprigRenderer()
+    var renderer = SprigRenderer()
     public init() {}
-    public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose { pose }
+    public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
+        if renderer.hat?.id != info.hat { renderer.hat = Hats.find(info.hat) }
+        return pose
+    }
     public func draw(pose: Pose, particles: [Particle], in ctx: CGContext, origin: CGPoint, scale: CGFloat) {
         renderer.draw(pose: pose, particles: particles, in: ctx, origin: origin, scale: scale)
     }

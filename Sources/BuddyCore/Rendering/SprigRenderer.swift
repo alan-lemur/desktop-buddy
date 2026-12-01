@@ -41,6 +41,8 @@ public struct SprigRenderer: CharacterRenderer {
     private static let sitDrop = 9.0
     private static let faceY = 58.0
     private static let sproutBase = 87.0
+    /// The hat he's wearing, if any.
+    public var hat: Hat?
     private static let armLength = 23.0
 
     public func hitTest(_ point: Vec2, pose: Pose) -> Bool {
@@ -91,15 +93,16 @@ public struct SprigRenderer: CharacterRenderer {
         let rFront = pose.armRAngle < -0.15 || pose.armRAngle > 2.0
         if !lFront { drawArm(side: -1, angle: pose.armLAngle, bend: pose.armLBend, front: false, ctx) }
         if !rFront { drawArm(side: 1, angle: pose.armRAngle, bend: pose.armRBend, front: false, ctx) }
-        drawSprout(pose, ctx)
+        if !Hats.coversSprout(hat) { drawSprout(pose, ctx) }
         drawBody(pose, facingBack: facingBack, ctx)
         if !facingBack {
             drawFace(pose, ctx)
             if pose.prop == .popcorn, pose.propAmount > 0.01 { drawBucket(alpha: pose.propAmount, ctx) }
             if pose.prop == .clock { ClockRenderer.draw(pose.clock, in: ctx, at: CGPoint(x: 0, y: 29), scale: 1.3, alpha: pose.propAmount) }
             if pose.prop == .book { Props.book(ctx, at: CGPoint(x: 0, y: 32), scale: 1.3, turn: pose.propPhase, alpha: pose.propAmount) }
-            if pose.headphones > 0.01 {
+            if hat != nil || pose.headphones > 0.01 {
                 ctx.saveGState(); ctx.translateBy(x: pose.turn * 7, y: 58 - pose.headNod * 5); ctx.rotate(by: -pose.headTilt)
+                Hats.draw(hat, in: ctx, halfWidth: 27, top: 27, sprout: pose.sproutBend + pose.headTilt * 0.6)
                 Props.headphones(ctx, halfWidth: 32, cupY: -2, top: 31, alpha: pose.headphones, scale: 1.25)
                 ctx.restoreGState()
             }

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Wrap sprig.html (artifact source, no document skeleton) into a standalone
 DesktopBuddy.html that opens directly in a browser from disk."""
-import pathlib
+import pathlib, subprocess, sys
 here = pathlib.Path(__file__).parent
+subprocess.run([sys.executable, str(here / "sync-hats.py")], check=True)   # hats come from the Mac app's data
 body = (here / "sprig.html").read_text(encoding="utf-8")
 head = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
