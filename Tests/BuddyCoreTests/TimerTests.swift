@@ -109,3 +109,46 @@ func alarmSoundsRender(_ sound: AlarmSound) {
     let mid = Pose.blend(Pose(), b, 0.5)
     #expect(mid.prop == .clock && mid.clock.text == "0:09")
 }
+
+// MARK: Snacks
+
+@Test func feedingEatsThenGetsFull() {
+    let e = BehaviorEngine(seed: 3)
+    var p = Perception(), now = 0.0
+    func tick(_ fed: FoodKind? = nil) -> BehaviorOutput {
+        now += 0.1; p.now = now; p.fed = fed.map { ($0, false) }; return e.update(p, BehaviorSettings())
+    }
+    var refused = 0
+    for i in 0..<7 {
+        let out = tick(.carrot)
+        #expect(out.state == .eat)
+        if EatClip.decode(out.variant).refuse { refused += 1 } else { #expect(EatClip.decode(out.variant).food == .carrot) }
+        for _ in 0..<5 { #expect(tick().state == .eat, "snack \(i) plays through") }
+    }
+    #expect(refused == 2, "after five snacks they're full")
+    for _ in 0..<(150 * 10 * 2) { _ = tick() }      // wait ~5 minutes
+    #expect(!EatClip.decode(tick(.apple).variant).refuse)
+}
+
+@Test func sameSnackTwiceRestartsTheClip() {
+    let a = EatClip.variant(.corn, favorite: true, refuse: false, serial: 1)
+    let b = EatClip.variant(.corn, favorite: true, refuse: false, serial: 2)
+    #expect(a != b)
+    #expect(EatClip.decode(a).food == .corn && EatClip.decode(a).favorite && EatClip.decode(b).favorite)
+}
+
+@Test func snackIsBittenThreeTimesThenGone() {
+    let clip = EatClip(), v = EatClip.variant(.apple, favorite: false, refuse: false, serial: 0)
+    func at(_ t: Double) -> Pose { var c = AnimContext(); c.localTime = t; c.variant = v; return clip.pose(c) }
+    #expect(at(0.7).food.bites == 0 && at(0.7).prop == .food)
+    #expect(at(1.2).food.bites == 1)
+    #expect(at(2.9).food.bites == 3)
+    #expect(at(3.6).prop == .none)
+    #expect(at(1.05).food.lift > 0.9, "lifted to the mouth to bite")
+}
+
+@Test func everyoneHasAFavouriteExceptMaybeTheFish() {
+    for id in CharacterID.allCases { #expect(!id.favoriteFoods.isEmpty, "\(id)") }
+    #expect(CharacterID.rabbit.favoriteFoods.contains(.carrot))
+    #expect(CharacterID.squirrel.favoriteFoods.contains(.acorn))
+}

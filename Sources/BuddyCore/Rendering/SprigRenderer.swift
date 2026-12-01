@@ -95,6 +95,9 @@ public struct SprigRenderer: CharacterRenderer {
         }
         if lFront { drawArm(side: -1, angle: pose.armLAngle, bend: pose.armLBend, front: true, ctx) }
         if rFront { drawArm(side: 1, angle: pose.armRAngle, bend: pose.armRBend, front: true, ctx) }
+        if !facingBack, pose.prop == .food {
+            FoodRenderer.draw(pose.food, in: ctx, at: CGPoint(x: 0, y: lerp(27, 44, pose.food.lift)), scale: 1.25, alpha: pose.propAmount)
+        }
         ctx.restoreGState()
         ctx.restoreGState()
 

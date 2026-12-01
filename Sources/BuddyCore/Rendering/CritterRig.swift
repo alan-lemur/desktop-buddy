@@ -124,8 +124,9 @@ public final class CritterRig: CharacterRig {
         ctx.translateBy(x: p.turn * 4 + headDX, y: s.headY - p.headNod * 4); ctx.rotate(by: -p.headTilt)
         drawHead(ctx, p, back)
         ctx.restoreGState()
-        if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, s.hold.y, s.hold.k)) }
+        if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, s.hold.y, s.hold.k), mouth: s.headY - 8) }
         if lF { drawArm(ctx, -1, p.armLAngle, p.armLBend) }; if rF { drawArm(ctx, 1, p.armRAngle, p.armRBend) }
+        if !back { Kit.heldFood(ctx, p, at: s.hold.y, mouth: s.headY - 8) }
         ctx.restoreGState()
         ctx.restoreGState()
         Kit.particles(ctx, particles)

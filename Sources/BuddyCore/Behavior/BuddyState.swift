@@ -20,6 +20,7 @@ public enum BuddyState: String, CaseIterable, Sendable {
     case land
     case timer      // holding up the clock while a timer / stopwatch runs
     case alarm      // the countdown finished: jumping with a ringing clock
+    case eat        // munching a snack someone gave them (variant encodes which; see EatClip)
 
     /// Fixed duration for one-shot states; nil for states that loop until the
     /// behavior engine changes its mind. Shared by clips and the engine so both
@@ -32,6 +33,7 @@ public enum BuddyState: String, CaseIterable, Sendable {
         case .surprise: return 1.3
         case .happy: return 1.8
         case .land: return 0.7
+        case .eat: return 4.4
         default: return nil
         }
     }
@@ -55,6 +57,7 @@ public enum BuddyState: String, CaseIterable, Sendable {
         case .land: return "landing"
         case .timer: return "keeping time"
         case .alarm: return "ringing the alarm!"
+        case .eat: return "having a snack"
         }
     }
 }

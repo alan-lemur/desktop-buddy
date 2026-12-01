@@ -18,6 +18,8 @@ public struct Perception: Sendable {
     public var isDragging = false
     public var clicked = false              // a click (not a drag) on the character this tick
     public var timer: TimerCue?             // a running timer / stopwatch / ringing alarm
+    /// A snack was just given (and whether it's one of this companion's favourites).
+    public var fed: (food: FoodKind, favorite: Bool)?
     public var characterSize = 160.0        // points
     public var roomLeft = 0.0               // points available for walking
     public var roomRight = 0.0
@@ -91,6 +93,13 @@ public final class BehaviorEngine {
     private var episodeUntil = 0.0
     private var inPopcorn = false
 
+    // Snacks: each one fills them up a bit; it wears off over a few minutes.
+    public private(set) var fullness = 0.0
+    public static let fullAt = 5.0
+    /// Five snacks in a row and they're full (it wears off at one snack per 2.5 minutes).
+    public var isFull: Bool { fullness > Self.fullAt - 0.5 }
+    private var feedSerial = 0
+
     // Gaze
     private var attentionUntil = 0.0
     private var attentionStart = 0.0
@@ -110,6 +119,7 @@ public final class BehaviorEngine {
         lastTick = p.now
         if nextIdleAction == nil { nextIdleAction = p.now + rng.range(6, 12) }
 
+        fullness = max(0, fullness - dt / 150)      // one snack's worth every 2.5 minutes
         let (next, v) = decide(p, s, dt: dt)
         if next != state || v != variant {
             if next != state { stateStart = p.now }
@@ -154,6 +164,15 @@ public final class BehaviorEngine {
         // 1b. A ringing alarm beats everything else; a running timer is held up
         //     (one-shots and pets still play, the clock comes back right after).
         if let tm = p.timer, tm.ringing { queue.removeAll(); return (.alarm, 0) }
+
+        // 1c. A snack: always worth stopping for (it even wakes them up), unless they're full.
+        if let f = p.fed {
+            queue.removeAll()
+            feedSerial += 1
+            let full = isFull
+            if !full { fullness += 1 }
+            return (.eat, EatClip.variant(f.food, favorite: f.favorite, refuse: full, serial: feedSerial))
+        }
 
         // 2. Let one-shots finish (a pet can still interrupt calm ones).
         if let d = state.oneShotDuration, elapsed < d {
@@ -318,7 +337,7 @@ public final class BehaviorEngine {
         switch state {
         case .listen, .popcorn:
             return p.screenCenterDirection.normalized * 0.8
-        case .sleep, .stretch, .yawn, .lookAround, .carried, .land, .alarm:
+        case .sleep, .stretch, .yawn, .lookAround, .carried, .land, .alarm, .eat:
             return nil
         case .curious, .surprise:
             return p.cursor.map { cursorDirection($0, size: p.characterSize) }

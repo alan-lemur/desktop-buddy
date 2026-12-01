@@ -63,6 +63,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         companion.submenu = cm
         menu.addItem(companion)
+        menu.addItem(feedMenu())
         menu.addItem(timerMenu())
         if timer.isActive {
             menu.addItem(item(timer.isRinging ? "Dismiss Alarm" : (timer.timer.isCountdown ? "Stop Timer" : "Stop Stopwatch"), #selector(stopTimer), key: "."))
@@ -103,6 +104,36 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(item("Quit Desktop Buddy", #selector(quit), key: "q"))
     }
+
+    /// Snacks, grouped, with this companion's favourites starred.
+    private func feedMenu() -> NSMenuItem {
+        let who = settings.character
+        let root = NSMenuItem(title: buddy.isFull ? "Feed (too full right now)" : "Feed", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        for g in FoodKind.Group.allCases {
+            if g != .vegetables { m.addItem(.separator()) }
+            let header = NSMenuItem(title: g.rawValue, action: nil, keyEquivalent: ""); header.isEnabled = false
+            m.addItem(header)
+            for f in FoodKind.allCases where f.group == g {
+                let fav = who.favoriteFoods.contains(f)
+                let it = item(f.displayName + (fav ? "  ★" : ""), #selector(feed(_:)))
+                it.representedObject = f.rawValue
+                if fav { it.toolTip = "One of \(who.displayName)'s favourites" }
+                m.addItem(it)
+            }
+        }
+        m.addItem(.separator())
+        m.addItem(item("Surprise Snack", #selector(feedRandom), key: "f"))
+        let note = NSMenuItem(title: "★ = \(who.displayName)'s favourites", action: nil, keyEquivalent: ""); note.isEnabled = false
+        m.addItem(note)
+        root.submenu = m
+        return root
+    }
+
+    @objc private func feed(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let f = FoodKind(rawValue: raw) { buddy.feed(f) }
+    }
+    @objc private func feedRandom() { buddy.feed(FoodKind.allCases.randomElement()!) }
 
     private func timerMenu() -> NSMenuItem {
         let t = timer.timer

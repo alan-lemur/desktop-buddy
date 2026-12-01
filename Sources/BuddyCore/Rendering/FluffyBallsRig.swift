@@ -236,6 +236,18 @@ public final class FluffyBallsRig: CharacterRig {
                 if ph < lastHopPhase { for b in [B[0], B[2]] { hop(b, 110 + 170 * u + 40 * b.energy) } }
                 lastHopPhase = ph
             } else { lastHopPhase = 1 }
+        case .eat:
+            // Gather round the snack and take turns nibbling.
+            let (_, fav, refuse) = EatClip.decode(info.variant), e = info.elapsed
+            B[0].tx = -34; B[1].tx = 0; B[2].tx = 34
+            for (i, b) in B.enumerated() {
+                b.lookY = -0.6; b.lookX = clamp(-b.x / 30, -1, 1)
+                if refuse { b.happy = 0.2; b.mouth = 0; continue }
+                let turn = Int(e / 0.8) % 3 == i && e > 0.9 && e < 3.3
+                b.mouth = turn ? 0.2 * (0.5 + 0.5 * sin(t * 18)) : 0
+                b.happy = e > 3.3 ? 1 : (fav ? 0.8 : 0.5)
+                if e > 3.4, e < 3.5, fav { hop(b, 200 + 60 * b.energy) }
+            }
         case .alarm:
             for b in B {
                 b.happy = 1; b.tx = b.home * 1.1; b.mouth = 0.35
@@ -444,6 +456,10 @@ public final class FluffyBallsRig: CharacterRig {
         }
         for b in balls.sorted(by: { ($0.z != $1.z) ? $0.z > $1.z : $0.y < $1.y }) { drawBall(ctx, b) }
         if pose.prop == .popcorn && pose.propAmount > 0.01 { Kit.bucket(ctx, alpha: pose.propAmount, dx: 3, dy: -6, k: 0.75) }
+        if pose.prop == .food {
+            // The snack sits on the ground in front of them; they share it.
+            FoodRenderer.draw(pose.food, in: ctx, at: Kit.pt(0, 10), scale: 0.9, alpha: pose.propAmount)
+        }
         if pose.prop == .clock, let c = clockCenter {
             ClockRenderer.draw(pose.clock, in: ctx, at: Kit.pt(c.x, c.y), scale: 0.95, alpha: pose.propAmount)
         }

@@ -5,6 +5,7 @@ public enum Prop: Int, Sendable {
     case none
     case popcorn
     case clock
+    case food
 }
 
 /// A complete, renderer-agnostic description of the character's body at one instant.
@@ -54,6 +55,8 @@ public struct Pose: Equatable, Sendable {
     public var propAmount = 0.0     // 0...1 visibility of the prop
     /// What the held clock shows (only drawn when `prop == .clock`).
     public var clock = ClockFace()
+    /// The snack being eaten (only drawn when `prop == .food`).
+    public var food = HeldFood()
 
     public init() {}
 
@@ -80,6 +83,10 @@ public struct Pose: Equatable, Sendable {
             let a = clock, b = o.clock
             if a.text != b.text || a.style != b.style || a.blinkOff != b.blinkOff || a.ringing != b.ringing { d = max(d, 20) }
             m(a.progress, b.progress, 60); m(a.shake, b.shake, 25)
+        }
+        if prop == .food {
+            if food.kind != o.food.kind || food.bites != o.food.bites { d = max(d, 20) }
+            m(food.lift, o.food.lift, 30); m(food.drop, o.food.drop, 1)
         }
         return d
     }
@@ -128,6 +135,7 @@ public struct Pose: Equatable, Sendable {
             p.propAmount = a.propAmount * (1 - t)
         }
         p.clock = b.prop == .clock ? b.clock : a.clock
+        p.food = b.prop == .food ? b.food : a.food
         return p
     }
 }

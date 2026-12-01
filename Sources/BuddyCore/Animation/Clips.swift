@@ -629,6 +629,103 @@ public struct AlarmClip: AnimationClip {
     }
 }
 
+// MARK: - Snacks
+
+/// A snack drops into their hands; they eat it in three bites (crumbs flying),
+/// then pat their tummy. Favourites get hearts and a happy hop. When they're full
+/// they shake their head and let it drop instead.
+public struct EatClip: AnimationClip {
+    public let name = "eat"
+    public var duration: Double? { BuddyState.eat.oneShotDuration }
+    public var blendIn: Double { 0.2 }
+    public var lookWeight: Double { 0 }
+    public init() {}
+
+    /// Packs the snack into the clip variant: food index, favourite / refuse flags,
+    /// and a serial bit so the same snack twice in a row restarts the clip.
+    public static func variant(_ f: FoodKind, favorite: Bool, refuse: Bool, serial: Int) -> Int {
+        f.index + (refuse ? 200 : favorite ? 100 : 0) + (serial % 2) * 1000
+    }
+    public static func decode(_ v: Int) -> (food: FoodKind, favorite: Bool, refuse: Bool) {
+        let flags = (v % 1000) / 100
+        return (FoodKind.allCases[max(0, v % 100) % FoodKind.allCases.count], flags == 1, flags == 2)
+    }
+
+    static let bites = [1.05, 1.85, 2.65]
+
+    public func pose(_ ctx: AnimContext) -> Pose {
+        let t = ctx.localTime, k = ctx.intensity
+        let (food, fav, refuse) = Self.decode(ctx.variant)
+        var p = Pose()
+        p.prop = .food; p.food.kind = food
+        // Catch: it falls from above into the hands.
+        let fall = clamp(t / 0.55, 0, 1)
+        p.food.drop = 60 * (1 - fall) * (1 - fall)
+        p.propAmount = smoothstep(t / 0.12)
+        let catchSquash = arch(t, 0.5, 0.8)
+        p.stretch = -0.07 * catchSquash
+        p.pupilY = 0.6 * (1 - smoothstep((t - 0.3) / 0.4)) - 0.3 * smoothstep((t - 0.6) / 0.3)
+        p.eyeWide = 0.5 * arch(t, 0, 0.7)
+        p.mouthOpen = 0.25 * arch(t, 0.1, 0.6)
+        p.armLAngle = -0.35; p.armRAngle = -0.35; p.armLBend = 0.2; p.armRBend = 0.2
+
+        if refuse {
+            // "No thank you": head shake, gentle push, it drops away; then a content tummy pat.
+            let shake = arch(t, 0.8, 2.1)
+            p.turn = 0.5 * sin(t * 16) * shake
+            p.headTilt = 0.08 * sin(t * 16) * shake
+            p.mouthSmile = lerp(0.35, -0.15, shake); p.eyeHappy = 0
+            let drop = ramp(t, 2.1, 2.6)
+            p.food.drop -= 45 * drop * drop
+            p.propAmount *= 1 - drop
+            p.armRAngle = lerp(-0.35, -0.1, shake); p.armRBend = lerp(0.2, -0.3, shake)
+            pat(&p, t, from: 2.6, k: k)
+            return p
+        }
+
+        // Three bites: lift to the mouth, chomp, chew.
+        var eaten = 0.0, lift = 0.0, chomp = 0.0
+        for b in Self.bites {
+            lift = max(lift, keyframes([(b - 0.35, 0), (b - 0.12, 1), (b + 0.12, 1), (b + 0.4, 0.15)], at: t))
+            chomp = max(chomp, arch(t, b - 0.12, b + 0.08))
+            if t >= b { eaten += 1.0 / 3 }
+        }
+        p.food.eaten = eaten; p.food.lift = lift
+        let chewing = t > Self.bites[0] && t < 3.4 && chomp < 0.05
+        p.mouthOpen = max(p.mouthOpen, 0.65 * chomp + (chewing ? 0.16 * (0.5 + 0.5 * sin(t * 18)) : 0))
+        p.mouthSmile = 0.45 + 0.3 * smoothstep((t - 3.2) / 0.3)
+        p.blush = (fav ? 0.9 : 0.4) * smoothstep((t - 1) / 0.5)
+        p.eyeHappy = chewing ? 0.6 + (fav ? 0.4 : 0) : 0
+        p.headNod = -0.12 * lift
+        let a = lerp(-0.35, -1.55, lift), bend = lerp(0.2, 0.6, lift)
+        p.armLAngle = a; p.armRAngle = a; p.armLBend = bend; p.armRBend = bend
+        p.stretch += 0.03 * chomp
+        if t > 3.3 { p.prop = .none }
+        pat(&p, t, from: 3.35, k: k)
+        if fav { p.rootY = 4.5 * k * arch(t, 3.5, 3.95) }
+        return p
+    }
+
+    /// A satisfied tummy pat at the end.
+    private func pat(_ p: inout Pose, _ t: Double, from t0: Double, k: Double) {
+        let w = smoothstep((t - t0) / 0.3)
+        guard w > 0 else { return }
+        p.armLAngle = lerp(p.armLAngle, -0.75 + 0.12 * sin(t * 12), w); p.armLBend = lerp(p.armLBend, 0.5, w)
+        p.armRAngle = lerp(p.armRAngle, -0.75 + 0.12 * sin(t * 12 + 1.5), w); p.armRBend = lerp(p.armRBend, 0.5, w)
+        p.eyeHappy = max(p.eyeHappy, w); p.mouthSmile = max(p.mouthSmile, 0.7 * w); p.lean = -0.04 * w
+    }
+
+    public func emissions(_ ctx: AnimContext, dt: Double) -> [ParticleSpawn] {
+        let (_, fav, refuse) = Self.decode(ctx.variant)
+        if refuse { return crossed(1.0, ctx, dt) ? [ParticleSpawn(.question, at: .head)] : [] }
+        var out: [ParticleSpawn] = []
+        for b in Self.bites where crossed(b, ctx, dt) { out += [ParticleSpawn(.kernel, at: .mouth), ParticleSpawn(.kernel, at: .mouth)] }
+        if fav && (crossed(1.2, ctx, dt) || crossed(3.5, ctx, dt) || crossed(3.8, ctx, dt)) { out.append(ParticleSpawn(.heart, at: .head)) }
+        if !fav && crossed(3.5, ctx, dt) { out.append(ParticleSpawn(.sparkle, at: .head)) }
+        return out
+    }
+}
+
 // MARK: - Library
 
 /// Maps behavior states to clips. Swap or extend entries here to change how a
@@ -653,6 +750,7 @@ public enum ClipLibrary {
         case .land: return LandClip()
         case .timer: return TimerClip()
         case .alarm: return AlarmClip()
+        case .eat: return EatClip()
         }
     }
 }

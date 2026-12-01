@@ -30,6 +30,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
     private var lastMouseTime: CFTimeInterval = 0
     private var cursorSpeed = 0.0
     private var pendingClick = false
+    private var pendingFood: FoodKind?
     private var isDragging = false
     private var dragVelocity = 0.0
     private var isRunning = false
@@ -174,6 +175,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         p.clicked = pendingClick
         pendingClick = false
         p.timer = timer.cue()
+        if let f = pendingFood { p.fed = (f, settings.character.favoriteFoods.contains(f)); pendingFood = nil }
 
         output = engine.update(p, settings.behavior)
         if debugLog {
@@ -201,7 +203,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         switch state {
         // 30 fps is plenty for cartoon motion and halves the work; skipping identical
         // frames (see `step`) brings calm states well below that.
-        case .dance, .carried, .walk, .surprise, .happy, .alarm: return 30
+        case .dance, .carried, .walk, .surprise, .happy, .alarm, .eat: return 30
         case .sleep: return 15
         default: return 24
         }
@@ -288,6 +290,15 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         saveAnchor()
         tick()
     }
+
+    /// Give the companion a snack (from the menu bar).
+    func feed(_ food: FoodKind) {
+        if !settings.isVisible { settings.isVisible = true }
+        pendingFood = food
+        tick()
+    }
+
+    var isFull: Bool { engine.isFull }
 
     func characterClicked() {
         // Clicking the character is the quickest way to silence the alarm.

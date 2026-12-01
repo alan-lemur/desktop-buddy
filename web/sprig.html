@@ -82,6 +82,10 @@ textarea {
 .field { font: 15px var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; min-width: 0; flex: 1 1 120px; }
 .field:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .picker.clocks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.picker.foods { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.picker.foods canvas { width: 30px; height: 30px; }
+.picker.foods button { position: relative; font-size: 10px; padding: 5px 1px; }
+.picker.foods .fav { position: absolute; top: 2px; right: 4px; font-size: 11px; color: var(--accent); }
 .picker.clocks canvas { width: 40px; height: 36px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
 </style>
@@ -101,6 +105,12 @@ textarea {
     <div class="card">
       <h2>Companion</h2>
       <div class="picker" id="picker"></div>
+    </div>
+
+    <div class="card">
+      <h2>Feed</h2>
+      <p class="hint" id="feedHint">Tap a snack to give it to your companion.</p>
+      <div class="picker foods" id="foodPicker" role="group" aria-label="Snacks"></div>
     </div>
 
     <div class="card" id="timerCard">
@@ -208,8 +218,8 @@ const hump = (t, a, b) => (t > a && t < b) ? Math.sin(Math.PI * (t - a) / (b - a
 const POSE = { rootX: 0, rootY: 0, lean: 0, stretch: 0, turn: 0, spin: 0, sit: 0, headTilt: 0, headNod: 0,
   eyeOpen: 1, eyeHappy: 0, eyeWide: 0, pupilX: 0, pupilY: 0, mouthOpen: 0, mouthSmile: 0.35, blush: 0,
   armLAngle: 0.3, armLBend: 0.2, armRAngle: 0.3, armRBend: 0.2, legLAngle: 0, legRAngle: 0, legLLift: 0, legRLift: 0,
-  sproutBend: 0, prop: 0, propAmount: 0, clock: null };
-const NUMKEYS = Object.keys(POSE).filter(k => k !== "prop" && k !== "spin" && k !== "clock");
+  sproutBend: 0, prop: 0, propAmount: 0, clock: null, food: null };
+const NUMKEYS = Object.keys(POSE).filter(k => k !== "prop" && k !== "spin" && k !== "clock" && k !== "food");
 const P = () => ({ ...POSE });
 function blendPose(a, b, t) {
   if (t <= 0) return a; if (t >= 1) return b;
@@ -220,11 +230,12 @@ function blendPose(a, b, t) {
   else if (b.prop) { p.prop = b.prop; p.propAmount = b.propAmount * t; }
   else { p.prop = a.prop; p.propAmount = a.propAmount * (1 - t); }
   p.clock = b.prop === 2 ? b.clock : a.clock;
+  p.food = b.prop === 3 ? b.food : a.food;
   return p;
 }
 
 // ---------- clips ----------
-const ONESHOT = { lookAround: 4.6, stretch: 3.2, yawn: 2.8, surprise: 1.3, happy: 1.8, land: 0.7 };
+const ONESHOT = { lookAround: 4.6, stretch: 3.2, yawn: 2.8, surprise: 1.3, happy: 1.8, land: 0.7, eat: 4.4 };
 const crossed = (t, c, dt) => c.t >= t && c.t - dt < t;
 const every = (period, phase, c, dt) => Math.floor((c.t - phase) / period) > Math.floor((c.t - dt - phase) / period) && c.t - phase >= 0;
 
@@ -405,10 +416,48 @@ CLIPS.alarm = { blend: 0.15, look: 0, blinks: false, pose(c) {
   p.lean = 0.06 * Math.sin(t * 2.2 * Math.PI) * k; p.eyeHappy = 1; p.blush = 1; p.mouthSmile = 1; p.mouthOpen = 0.45 + 0.15 * Math.sin(t * 9);
   return p; },
   emit(c, dt) { if (crossed(0.05, c, dt)) return [["bang", "head"]]; return every(0.45, 0.3, c, dt) ? [["note", "head"]] : []; } };
+// A snack drops into their hands; three bites, then a tummy pat. Favourites get hearts
+// and a hop; when full they shake their head and let it drop. (Mirrors EatClip.)
+function tummyPat(p, t, t0) {
+  const w = smooth((t - t0) / 0.3); if (w <= 0) return;
+  p.armLAngle = lerp(p.armLAngle, -0.75 + 0.12 * Math.sin(t * 12), w); p.armLBend = lerp(p.armLBend, 0.5, w);
+  p.armRAngle = lerp(p.armRAngle, -0.75 + 0.12 * Math.sin(t * 12 + 1.5), w); p.armRBend = lerp(p.armRBend, 0.5, w);
+  p.eyeHappy = Math.max(p.eyeHappy, w); p.mouthSmile = Math.max(p.mouthSmile, 0.7 * w); p.lean = -0.04 * w;
+}
+CLIPS.eat = { dur: 4.4, blend: 0.2, look: 0, blinks: true, pose(c) {
+  const t = c.t, k = c.k, { food, fav, refuse } = eatDecode(c.variant), p = P();
+  const fall = clamp(t / 0.55, 0, 1);
+  p.prop = 3; p.food = { kind: food, eaten: 0, lift: 0, drop: 60 * (1 - fall) * (1 - fall) }; p.propAmount = smooth(t / 0.12);
+  p.stretch = -0.07 * hump(t, 0.5, 0.8); p.pupilY = 0.6 * (1 - smooth((t - 0.3) / 0.4)) - 0.3 * smooth((t - 0.6) / 0.3);
+  p.eyeWide = 0.5 * hump(t, 0, 0.7); p.mouthOpen = 0.25 * hump(t, 0.1, 0.6);
+  p.armLAngle = p.armRAngle = -0.35; p.armLBend = p.armRBend = 0.2;
+  if (refuse) {
+    const sh = hump(t, 0.8, 2.1); p.turn = 0.5 * Math.sin(t * 16) * sh; p.headTilt = 0.08 * Math.sin(t * 16) * sh;
+    p.mouthSmile = lerp(0.35, -0.15, sh); const d = ramp(t, 2.1, 2.6); p.food.drop -= 45 * d * d; p.propAmount *= 1 - d;
+    p.armRAngle = lerp(-0.35, -0.1, sh); p.armRBend = lerp(0.2, -0.3, sh); tummyPat(p, t, 2.6); return p;
+  }
+  let eaten = 0, lift = 0, chomp = 0;
+  for (const b of EAT_BITES) { lift = Math.max(lift, keys([[b - 0.35, 0], [b - 0.12, 1], [b + 0.12, 1], [b + 0.4, 0.15]], t)); chomp = Math.max(chomp, hump(t, b - 0.12, b + 0.08)); if (t >= b) eaten += 1 / 3; }
+  p.food.eaten = eaten; p.food.lift = lift;
+  const chewing = t > EAT_BITES[0] && t < 3.4 && chomp < 0.05;
+  p.mouthOpen = Math.max(p.mouthOpen, 0.65 * chomp + (chewing ? 0.16 * (0.5 + 0.5 * Math.sin(t * 18)) : 0));
+  p.mouthSmile = 0.45 + 0.3 * smooth((t - 3.2) / 0.3); p.blush = (fav ? 0.9 : 0.4) * smooth((t - 1) / 0.5);
+  p.eyeHappy = chewing ? 0.6 + (fav ? 0.4 : 0) : 0; p.headNod = -0.12 * lift;
+  p.armLAngle = p.armRAngle = lerp(-0.35, -1.55, lift); p.armLBend = p.armRBend = lerp(0.2, 0.6, lift); p.stretch += 0.03 * chomp;
+  if (t > 3.3) p.prop = 0;
+  tummyPat(p, t, 3.35); if (fav) p.rootY = 4.5 * k * hump(t, 3.5, 3.95);
+  return p; },
+  emit(c, dt) {
+    const { fav, refuse } = eatDecode(c.variant);
+    if (refuse) return crossed(1.0, c, dt) ? [["question", "head"]] : [];
+    const out = []; for (const b of EAT_BITES) if (crossed(b, c, dt)) out.push(["kernel", "mouth"], ["kernel", "mouth"]);
+    if (fav && (crossed(1.2, c, dt) || crossed(3.5, c, dt) || crossed(3.8, c, dt))) out.push(["heart", "head"]);
+    if (!fav && crossed(3.5, c, dt)) out.push(["sparkle", "head"]);
+    return out; } };
 const CAPTION = { idle: "hanging out", lookAround: "looking around", stretch: "stretching", yawn: "yawning", sit: "sitting",
   sleep: "napping", dance: "dancing", listen: "listening", popcorn: "watching with popcorn", surprise: "startled",
   curious: "curious", happy: "happy", walk: "strolling", carried: "being carried", land: "landing",
-  timer: "keeping time", alarm: "ringing the alarm!" };
+  timer: "keeping time", alarm: "ringing the alarm!", eat: "having a snack" };
 
 // ---------- particles ----------
 class Particles {
@@ -544,6 +593,7 @@ function drawSprig(ctx, pose, parts, ox, oy, scale, dpr) {
   if (!back) { face(ctx, pose); held(ctx, pose, 0, 0, 1, 0, 29, 1.3); }
   if (lF) arm(ctx, -1, pose.armLAngle, pose.armLBend, true);
   if (rF) arm(ctx, 1, pose.armRAngle, pose.armRBend, true);
+  if (!back) heldFood(ctx, pose, 29, 49, 1.25);
   ctx.restore(); ctx.restore();
   for (const p of parts) particle(ctx, p);
 }
@@ -859,6 +909,7 @@ class AlpacaRig {
     ctx.restore();
     if (!back) held(ctx, p, 0, 2, 0.9, 0, 27, 1.05);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
+    if (!back) heldFood(ctx, p, 27, 37 + 9 * (1 + this.neck.x) + 14 - 6.5);
     ctx.restore(); ctx.restore();
     for (const q of parts) particle(ctx, q);
   }
@@ -952,6 +1003,7 @@ class LemurRig {
     ctx.restore();
     if (!back) held(ctx, p, 0, 0, 0.9, 0, 30, 1.1);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
+    if (!back) heldFood(ctx, p, 30, 55);
     ctx.restore();
     if (this.front) { ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx, back); ctx.restore(); }
     ctx.restore();
@@ -1037,6 +1089,7 @@ class FoxRig {
     ctx.restore();
     if (!back) held(ctx, p, 0, 0, 0.9, 0, 29, 1.1);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
+    if (!back) heldFood(ctx, p, 29, 55.4);
     ctx.restore();
     if (curled) { ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx); ctx.restore(); }
     ctx.restore();
@@ -1193,6 +1246,16 @@ class BallsRig {
       else this.lastHop = 1;
       return;
     }
+    if (st === "eat") {
+      const { fav, refuse } = eatDecode(info.variant), e = info.elapsed;
+      B[0].tx = -34; B[1].tx = 0; B[2].tx = 34;
+      B.forEach((b, i) => { b.lookY = -0.6; b.lookX = clamp(-b.x / 30, -1, 1);
+        if (refuse) { b.happy = 0.2; b.mouth = 0; return; }
+        const turn = Math.floor(e / 0.8) % 3 === i && e > 0.9 && e < 3.3;
+        b.mouth = turn ? 0.2 * (0.5 + 0.5 * Math.sin(t * 18)) : 0; b.happy = e > 3.3 ? 1 : fav ? 0.8 : 0.5;
+        if (e > 3.4 && e < 3.5 && fav) this.hop(b, 200 + 60 * b.energy); });
+      return;
+    }
     if (st === "alarm") { B.forEach(b => { b.happy = 1; b.tx = b.home * 1.1; b.mouth = 0.35; if (b.grounded && (b.i !== 1 || info.elapsed > 0.2)) this.hop(b, b.i === 1 ? 200 : 250 + 70 * b.energy); }); return; }
     if (st === "dance") this.dance(info);
   }
@@ -1319,6 +1382,7 @@ class BallsRig {
     const order = [...this.balls].sort((a, b) => (b.z - a.z) || (a.y - b.y));
     for (const b of order) this.drawBall(ctx, b);
     if (pose.prop === 1 && pose.propAmount > 0.01) bucketAt(ctx, pose.propAmount, 3, -6, 0.75);
+    if (pose.prop === 3 && pose.food) drawFood(ctx, pose.food, 0, 10, 0.9, pose.propAmount);   // shared on the ground
     if (pose.prop === 2 && pose.clock) { const c = this.clockAt(); drawClock(ctx, pose.clock, c.x, c.y, 0.95, pose.propAmount); }
     for (const q of parts) particle(ctx, q);
   }
@@ -1425,6 +1489,7 @@ class CritterRig {
     ctx.save(); ctx.translate(p.turn * 4 + this.headDX, s.headY - p.headNod * 4); ctx.rotate(-p.headTilt); this.drawHead(ctx, p, back); ctx.restore();
     if (!back) held(ctx, p, 0, 0, 0.9, 0, s.hold[0], s.hold[1]);
     if (lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend);
+    if (!back) heldFood(ctx, p, s.hold[0], s.headY - 8);
     ctx.restore(); ctx.restore();
     for (const q of parts) particle(ctx, q);
   }
@@ -1831,6 +1896,101 @@ function renderAlarm(id, sr) {
   return out;
 }
 
+// ---------- snacks (mirrors Food.swift) ----------
+const FOODS = [["carrot", "Carrot", "Vegetables"], ["broccoli", "Broccoli", "Vegetables"], ["corn", "Corn", "Vegetables"], ["lettuce", "Lettuce", "Vegetables"],
+  ["apple", "Apple", "Fruits"], ["banana", "Banana", "Fruits"], ["strawberry", "Strawberry", "Fruits"], ["watermelon", "Watermelon", "Fruits"], ["grapes", "Grapes", "Fruits"],
+  ["acorn", "Acorn", "Nuts"], ["peanut", "Peanut", "Nuts"], ["walnut", "Walnut", "Nuts"]];
+const FAVORITES = { sprig: ["strawberry", "watermelon"], alpaca: ["lettuce", "carrot"], balls: ["grapes", "strawberry"], lemur: ["banana", "grapes"], fox: ["strawberry", "apple"],
+  dog: ["peanut", "carrot"], cat: ["corn"], squirrel: ["acorn", "walnut", "peanut"], hamster: ["peanut", "corn", "walnut"], cow: ["corn", "lettuce"], sheep: ["lettuce", "apple"],
+  donkey: ["carrot", "apple"], yak: ["lettuce", "broccoli"], rabbit: ["carrot", "lettuce"], bear: ["strawberry", "grapes", "walnut"], elephant: ["banana", "peanut", "watermelon"],
+  koala: ["lettuce"], deer: ["apple", "acorn"], raccoon: ["grapes", "corn", "watermelon"], chicken: ["corn"], duck: ["corn", "lettuce"], owl: ["walnut"], fish: ["peanut"] };
+const EAT_BITES = [1.05, 1.85, 2.65];
+const eatVariant = (i, fav, refuse, serial) => i + (refuse ? 200 : fav ? 100 : 0) + (serial % 2) * 1000;
+const eatDecode = v => { const f = Math.floor((v % 1000) / 100); return { food: FOODS[(v % 100) % FOODS.length][0], fav: f === 1, refuse: f === 2 }; };
+const FINK = "#4b2d28";
+function drawFood(ctx, f, cx, cy, k, alpha = 1) {
+  const bites = Math.min(3, Math.floor(f.eaten * 3 + 1e-6));
+  if (alpha <= 0.01 || bites >= 3) return;
+  ctx.save(); ctx.globalAlpha *= clamp(alpha, 0, 1); ctx.translate(cx, cy + f.drop); ctx.scale(k, k); ctx.lineJoin = "round"; ctx.lineCap = "round";
+  if (bites > 0) { const cl = new Path2D(); cl.rect(-40, -40, 80, 80); for (const [x, y] of [[7, 7], [-7, 7.5], [0.5, 10.5]].slice(0, bites)) { cl.moveTo(x + 5.5, y); cl.ellipse(x, y, 5.5, 5.5, 0, 0, TAU); } ctx.clip(cl, "evenodd"); }
+  FOOD_ART[f.kind](ctx);
+  ctx.restore();
+}
+const fl = (ctx, pts, color, w) => strokeP(ctx, linePath(pts), color, w);
+const qpath = (...a) => { const p = new Path2D(); p.moveTo(a[0], a[1]); for (let i = 2; i < a.length; i += 4) p.quadraticCurveTo(a[i], a[i + 1], a[i + 2], a[i + 3]); return p; };
+const FOOD_ART = {
+  carrot(ctx) {
+    ctx.save(); ctx.rotate(-0.5);
+    for (const a of [-0.5, 0, 0.5]) softLimb(ctx, qpath(0, 8, Math.sin(a) * 2 - 2, 13, Math.sin(a) * 7, 16), 2.2, "#6cc05a", FINK);
+    const b = qpath(-5, 8, 0, 10, 5, 8, 4.5, -4, 0.5, -12, -4.5, -4, -5, 8); paint(ctx, b, "#f28a2e", FINK, 1.4);
+    for (const y of [3, -2, -6.5]) fl(ctx, [[-2.5 + y * 0.12, y], [0.5, y - 0.6]], "#c9631a", 1);
+    ctx.restore();
+  },
+  broccoli(ctx) {
+    const st = linePath([[-3, -10], [3, -10], [2.5, 0], [-2.5, 0]]); st.closePath(); paint(ctx, st, "#a8d67a", FINK, 1.3);
+    for (const [x, y, r] of [[-5.5, 3, 5], [5.5, 3, 5], [0, 6.5, 5.8]]) paint(ctx, fluff(x, y, r, r, 9, 0.7), "#4f9e45", FINK, 1.3);
+    for (const [x, y] of [[-6, 4], [5, 4.5], [0.5, 7.5], [-2, 9]]) fillP(ctx, ellPath(x, y, 1, 1), "#7cc26a");
+  },
+  corn(ctx) {
+    ctx.save(); ctx.rotate(-0.35); const cob = ellPath(0, 1, 5.5, 11); paint(ctx, cob, "#f6cf45", FINK, 1.3);
+    ctx.save(); ctx.clip(cob); for (let r = 0; r < 8; r++) for (let c = -1; c <= 1; c++) fillP(ctx, ellPath(c * 3.2, -8 + r * 2.8, 1.2, 1.1), "#e0aa22"); ctx.restore();
+    for (const s of [-1, 1]) paint(ctx, qpath(0, -11, s * 9, -9, s * 8, 4, s * 3, -4, 0, -11), "#7cc26a", FINK, 1.2);
+    ctx.restore();
+  },
+  lettuce(ctx) {
+    paint(ctx, fluff(0, 0, 10, 9, 12, 1.2), "#7cc26a", FINK, 1.4); paint(ctx, fluff(0, 0.5, 6.5, 6, 10, 1), "#b6e08f", FINK, 1.1);
+    for (const a of [-0.8, 0, 0.8]) fl(ctx, [[0, -2], [Math.sin(a) * 5, 4]], "#5a9e48", 0.9);
+  },
+  apple(ctx) {
+    const a = new Path2D(); a.moveTo(0, 6.5); a.bezierCurveTo(13, 12, 11, -11, 0, -9); a.bezierCurveTo(-11, -11, -13, 12, 0, 6.5); paint(ctx, a, "#e5483e", FINK, 1.4);
+    fillP(ctx, ellPath(-4.5, 1.5, 1.8, 3), "rgba(255,255,255,0.45)"); fl(ctx, [[0, 6], [1, 10.5]], FINK, 1.6);
+    paint(ctx, qpath(1, 9, 4, 13, 7, 11, 4, 8, 1, 9), "#6cc05a", FINK, 1.1);
+  },
+  banana(ctx) {
+    paint(ctx, qpath(-10, 6, -1, -14, 10, 7, 0, -5, -10, 6), "#f7d74a", FINK, 1.4); fl(ctx, [[-6, 2], [0, -3.5], [6, 2]], "#e0b52a", 1);
+    paint(ctx, ellPath(10, 7, 1.4, 1.4), "#6b4a2a", FINK, 0.8); softLimb(ctx, linePath([[-10, 6], [-12, 8.5]]), 1.6, "#8a6a3a", FINK);
+  },
+  strawberry(ctx) {
+    paint(ctx, qpath(-8, 5, 0, 9, 8, 5, 9, -3, 0, -10, -9, -3, -8, 5), "#ea3f4f", FINK, 1.4);
+    for (const [x, y] of [[-4, 2], [0, 3], [4, 2], [-2, -2], [2.5, -2], [0, -6], [-4.5, -1.5]]) fillP(ctx, ellPath(x, y, 0.6, 0.9), "#ffe9a0");
+    for (const a of [-1, -0.35, 0.35, 1]) paint(ctx, qpath(0, 6, Math.sin(a) * 3, 8.5, Math.sin(a) * 7, 6 - Math.cos(a) * 2, Math.sin(a) * 4, 5, 0, 6), "#5fb34e", FINK, 1);
+    fl(ctx, [[0, 7], [0.5, 10]], FINK, 1.4);
+  },
+  watermelon(ctx) {
+    const rind = new Path2D(); rind.moveTo(-11, 6); rind.lineTo(11, 6); rind.quadraticCurveTo(11, -6, 0, -10); rind.quadraticCurveTo(-11, -6, -11, 6); rind.closePath();
+    paint(ctx, rind, "#4f9e45", FINK, 1.4);
+    const fl2 = new Path2D(); fl2.moveTo(-9, 6); fl2.lineTo(9, 6); fl2.quadraticCurveTo(9, -4, 0, -7); fl2.quadraticCurveTo(-9, -4, -9, 6); fl2.closePath(); fillP(ctx, fl2, "#f2595e");
+    strokeP(ctx, rind, FINK, 1.4);
+    for (const [x, y] of [[-4, 2.5], [0, 0], [4, 2.5], [-1.5, 4], [2, -3]]) fillP(ctx, ellPath(x, y, 0.8, 1.2), "#2b1b1a");
+  },
+  grapes(ctx) {
+    for (const [x, y] of [[-5, 5], [0, 5.5], [5, 5], [-2.5, 1], [2.5, 1], [-5, -3], [0, -3], [5, -3], [-2.5, -7], [2.5, -7], [0, -10.5]]) {
+      paint(ctx, ellPath(x, y, 3.2, 3.2), "#8e5bb8", FINK, 1.1); fillP(ctx, ellPath(x - 1, y + 1, 0.8, 0.8), "rgba(255,255,255,0.5)"); }
+    softLimb(ctx, qpath(0, 8, 0, 11, 2, 12), 1.4, "#6b4a2a", FINK); paint(ctx, qpath(1, 10, 5, 14, 8, 11, 5, 8, 1, 10), "#6cc05a", FINK, 1);
+  },
+  acorn(ctx) {
+    const nut = qpath(-7, 3, -7, -7, 0, -10, 7, -7, 7, 3); nut.closePath(); paint(ctx, nut, "#c98a4b", FINK, 1.4);
+    fillP(ctx, ellPath(-3, -3, 1.4, 3), "rgba(255,255,255,0.3)");
+    const cap = ellPath(0, 4.5, 8.5, 4.5); paint(ctx, cap, "#8a5a33", FINK, 1.4);
+    ctx.save(); ctx.clip(cap); for (let i = -3; i <= 3; i++) { fl(ctx, [[i * 3 - 3, 0], [i * 3 + 3, 9]], "#6b4226", 0.8); fl(ctx, [[i * 3 + 3, 0], [i * 3 - 3, 9]], "#6b4226", 0.8); } ctx.restore();
+    fl(ctx, [[0, 9], [1, 12]], FINK, 1.8);
+  },
+  peanut(ctx) {
+    ctx.save(); ctx.rotate(0.5);
+    const p = new Path2D(); p.moveTo(0, 11); p.bezierCurveTo(7, 11, 6.5, 3, 3.5, 0); p.bezierCurveTo(6.5, -3, 7, -11, 0, -11); p.bezierCurveTo(-7, -11, -6.5, -3, -3.5, 0); p.bezierCurveTo(-6.5, 3, -7, 11, 0, 11);
+    paint(ctx, p, "#e2b778", FINK, 1.4);
+    for (const [x, y] of [[-2, 6], [2, 7.5], [0, 4], [-2, -5], [2, -6.5], [0, -8.5]]) fillP(ctx, ellPath(x, y, 0.7, 0.7), "#b98a4f");
+    ctx.restore();
+  },
+  walnut(ctx) {
+    paint(ctx, fluff(0, 0, 9.5, 8.5, 10, 0.6), "#c9a06a", FINK, 1.4);
+    const seam = new Path2D(); seam.moveTo(0, 9); seam.bezierCurveTo(-2.5, 3, 2.5, -3, 0, -9); strokeP(ctx, seam, FINK, 1.1);
+    for (const [x, y] of [[-5, 2], [-4, -3.5], [4.5, 3], [5, -2.5]]) strokeP(ctx, qpath(x - 1.5, y, x, y + 1.6, x + 1.5, y), "#9c7444", 0.9);
+  },
+};
+// Snacks go in front of the paws so they read as held up to the mouth.
+function heldFood(ctx, p, y, mouth, k = 1.1) { if (p.prop === 3 && p.food && p.propAmount > 0.01) drawFood(ctx, p.food, 0, lerp(y - 2, mouth - 5, p.food.lift), k, p.propAmount); }
+
 // ---------- typing ----------
 class Typing {
   constructor(threshold) { this.th = threshold; this.start = null; this.act = 0; this.tot = 0; }
@@ -1981,10 +2141,11 @@ class Engine {
     this.lastSurprise = -1e9; this.lastHappy = -1e9; this.nextIdle = null; this.nextSitShift = 0; this.nearSince = null; this.farSince = null;
     this.curiousStart = 0; this.curiousCool = 0; this.lastSpeech = -1e9; this.episodeUntil = 0; this.inPopcorn = false;
     this.attUntil = 0; this.attStart = 0; this.ignoreUntil = 0; this.glance = null; this.glanceUntil = 0; this.nextGlance = 3;
-    this.walkLeft = 0; this.walkDir = 1;
+    this.walkLeft = 0; this.walkDir = 1; this.fullness = 0; this.feedSerial = 0;
   }
   update(p, s) {
     const dt = clamp(p.now - (this.lastTick ?? p.now), 0, 0.5); this.lastTick = p.now;
+    this.fullness = Math.max(0, this.fullness - dt / 150);   // one snack's worth every 2.5 minutes
     if (this.nextIdle == null) this.nextIdle = p.now + this.r.range(6, 12);
     const [st, v] = this.decide(p, s, dt);
     if (st !== this.state) this.start = p.now; this.state = st; this.variant = v;
@@ -2003,6 +2164,9 @@ class Engine {
     if (st === "carried") return ["land", 0];
     // A ringing alarm beats everything else; a running timer is held up (pets still play).
     if (p.timer && p.timer.ringing) { this.queue = []; return ["alarm", 0]; }
+    // A snack is always worth stopping for (it even wakes them), unless they're full.
+    if (p.fed) { this.queue = []; this.feedSerial++; const full = this.isFull; if (!full) this.fullness += 1;
+      return ["eat", eatVariant(FOODS.findIndex(f => f[0] === p.fed.food), p.fed.fav, full, this.feedSerial)]; }
     const d = ONESHOT[st];
     if (d && el < d && !(p.clicked && ["lookAround", "stretch", "yawn"].includes(st))) return [st, this.variant];
     if (d && this.queue.length) return this.queue.shift();
@@ -2075,10 +2239,11 @@ class Engine {
     return ["sit", this.variant];
   }
   cursorDir(c, size) { const m = 0.45 + 0.55 * (1 - ramp(c.dist, 0.5 * size, 4 * size)), l = Math.max(c.dist, 1e-6); return { x: c.x / l * m, y: c.y / l * m }; }
+  get isFull() { return this.fullness > 4.5; }
   lookAt(p, s) {
     const now = p.now, st = this.state;
     if (st === "listen" || st === "popcorn") return { x: p.center.x * 0.8, y: p.center.y * 0.8 };
-    if (["sleep", "stretch", "yawn", "lookAround", "carried", "land"].includes(st)) return null;
+    if (["sleep", "stretch", "yawn", "lookAround", "carried", "land", "alarm", "eat"].includes(st)) return null;
     if (st === "curious" || st === "surprise") return p.cursor ? this.cursorDir(p.cursor, p.size) : null;
     if (s.paused) return null;
     const c = p.cursor;
@@ -2276,6 +2441,28 @@ setInterval(() => {
 }, 250);
 refreshTimer();
 
+// ----- feeding -----
+const foodPicker = document.getElementById("foodPicker"), feedHint = document.getElementById("feedHint");
+for (const [id, name] of FOODS) {
+  const b = document.createElement("button"); b.type = "button"; b.dataset.food = id; b.title = name;
+  const cv = document.createElement("canvas"), d = 2; cv.width = 30 * d; cv.height = 30 * d; const c = cv.getContext("2d");
+  c.setTransform(d * 1.15, 0, 0, -d * 1.15, 15 * d, 15 * d); drawFood(c, { kind: id, eaten: 0, lift: 0, drop: 0 }, 0, 0, 1);
+  const star = document.createElement("span"); star.className = "fav"; star.textContent = "★"; star.hidden = true;
+  const l = document.createElement("span"); l.textContent = name;
+  b.append(cv, l, star); foodPicker.appendChild(b);
+  b.addEventListener("click", () => { st.fed = { food: id, fav: (FAVORITES[charId] || []).includes(id) }; });
+}
+let feedKey = "";
+function refreshFeed() {
+  const key = charId + (engine.isFull ? "|full" : "");
+  if (key === feedKey) return; feedKey = key;
+  const favs = FAVORITES[charId] || [], nm = CHARACTERS.find(c => c.id === charId).name;
+  for (const b of foodPicker.children) { const fav = favs.includes(b.dataset.food); b.querySelector(".fav").hidden = !fav; b.setAttribute("aria-label", b.title + (fav ? " (favourite)" : "")); }
+  feedHint.textContent = engine.isFull ? `${nm} ${charId === "balls" ? "are" : "is"} full right now. Try again in a few minutes.`
+    : `Tap a snack to feed ${nm}. ★ = ${charId === "balls" ? "their" : nm + "'s"} favourite${favs.length > 1 ? "s" : ""}.`;
+}
+refreshFeed();
+
 // ----- notepad -----
 const notes = document.getElementById("notes");
 notes.value = store.get("notes", ""); notes.addEventListener("input", () => store.set("notes", notes.value));
@@ -2350,12 +2537,13 @@ function tick(now) {
   const hearing = st.audioOn && !alarmSrc && now >= ignoreAudioUntil;   // never mistake our own alarm for music
   const audio = hearing ? analyzer.scene : { kind: "silence", speech: 0, program: 0, excite: 0, bpm: 0 };
   const p = { now, idle: now - st.lastInput, typing: typing.update(now, now - st.lastKey), cursor, audio, dragging: st.dragging,
-    clicked: st.clicked, timer: timer.cue(wallNow(), settings.clockStyle), size, roomL: st.x - size * 0.45, roomR: W - st.x - size * 0.45, center: { x: cdx / cl, y: cdy / cl } };
-  st.clicked = false;
+    clicked: st.clicked, timer: timer.cue(wallNow(), settings.clockStyle), fed: st.fed, size, roomL: st.x - size * 0.45, roomR: W - st.x - size * 0.45, center: { x: cdx / cl, y: cdy / cl } };
+  st.clicked = false; st.fed = null;
   st.out = engine.update(p, settings);
   anim.play(st.out.state, st.out.variant);
   const nm = CHARACTERS.find(c => c.id === charId).name, cap = nm + (charId === "balls" ? " are " : " is ") + (CAPTION[st.out.state] || "here");
   if (cap !== lastCaption) { moodEl.textContent = cap; lastCaption = cap; }
+  refreshFeed();
 }
 function loop(ts) {
   const now = performance.now() / 1000, dt = lastFrame == null ? 1 / 60 : now - lastFrame; lastFrame = now;

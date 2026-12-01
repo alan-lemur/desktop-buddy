@@ -29,3 +29,6 @@ sleeping, with popcorn, holding the timer and being carried):
 ```bash
 .build/release/DesktopBuddy --render-cast Assets/Menagerie/cast-1.png dog cat squirrel hamster cow sheep
 ```
+
+`Food/sheet.png` shows all twelve snacks and several companions through a snack (catch, bites,
+chewing, tummy pat, and a "too full" refusal): `.build/release/DesktopBuddy --render-food Assets/Food/sheet.png`.

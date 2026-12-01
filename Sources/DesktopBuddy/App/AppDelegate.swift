@@ -38,6 +38,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if args.contains("--start-stopwatch") {
             timer.startStopwatch()
         }
+        if let i = args.firstIndex(of: "--feed"), i + 1 < args.count, let f = FoodKind(rawValue: args[i + 1]) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.buddy.feed(f) }
+        }
 
         if (settings.musicReactions || settings.speechReactions) && !settings.hasExplainedAudio {
             // Explain before macOS shows its own permission prompt.

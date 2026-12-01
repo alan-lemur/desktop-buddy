@@ -9,6 +9,8 @@ quietly reacts to what you're doing, and never asks for your attention.
 - Notices your cursor, gets startled if it sneaks up on him, then gets curious.
 - When you're away he looks around, stretches, yawns, sits down, swings his legs, and eventually naps.
 - Drag him anywhere. Click him and he's happy. Otherwise, clicks pass straight through to your apps.
+- Feed him snacks: carrots and other vegetables, fruit, and nuts. He catches them, eats them in
+  three bites, and pats his tummy. Every companion has favourites, and gets full if you overdo it.
 - Start a timer or stopwatch and he holds up the clock. Near the end of a countdown he starts hopping
   on the seconds, faster and higher as zero gets close; when time's up the clock rings and he jumps
   around with it until you click him.
@@ -58,6 +60,22 @@ and personalities:
 Everyone does everything: dancing on the beat, popcorn, sleeping, the timer, being carried.
 
 Design reference and per-character review sheets live in [`Assets/`](Assets/README.md).
+
+## Feeding
+
+From the menu bar (**Feed ▸ …**, or **Surprise Snack** with ⌘F) or the web version's Feed card:
+
+- **12 snacks**: carrot, broccoli, corn and lettuce; apple, banana, strawberry, watermelon and grapes;
+  acorn, peanut and walnut.
+- The snack drops into their hands, they eat it in **three bites** (you can see the bites taken out,
+  and crumbs fly), then give a satisfied tummy pat. A snack wakes a sleeping companion and briefly
+  interrupts the timer.
+- **Favourites** (★ in the menu and on the web) get hearts, a blush and a happy hop: the rabbit and
+  donkey love carrots, the squirrel nuts, the elephant bananas and peanuts, the koala lettuce, the
+  chicken corn, and so on.
+- **Full**: after five snacks in a row they shake their head and let the next one drop. It wears off at
+  about one snack every two and a half minutes.
+- The Fluffy Balls share theirs on the ground, taking turns nibbling.
 
 ## Timer & stopwatch
 
@@ -115,9 +133,11 @@ B=.build/release/DesktopBuddy
 $B --render-gallery out.png          # contact sheet of every animation state
 $B --render-sequence dance frames/   # PNG frames of one state over 3 s
 $B --render-icon icon.png 512        # app icon artwork
+$B --render-food out.png            # every snack, and companions mid-snack
 $B --render-cast out.png dog cat     # companions (rows) across several states
 $B --render-timer out.png            # every character with each clock style, hopping and ringing
 open "build/Desktop Buddy.app" --args --start-timer 25s   # start a countdown at launch (or --start-stopwatch)
+open "build/Desktop Buddy.app" --args --feed carrot       # give a snack at launch
 $B --analyze some-audio-file.m4a     # print the audio analyzer's timeline for a file
 ```
 
@@ -136,6 +156,7 @@ defaults delete app.desktopbuddy.DesktopBuddy debugLog            # turn it off 
 | Sprig is … | Shows what he's currently doing |
 | Show / Hide Companion | Hides the character and stops all sensing |
 | Companion | Sprig, Alpaca, Fluffy Balls, Lemur, Snow Fox, and 18 more creatures |
+| Feed | Give a snack (vegetables, fruit, nuts, or Surprise Snack ⌘F); ★ marks favourites |
 | Timer & Stopwatch | Start a countdown (presets or Custom…) or stopwatch; pause, +1 minute, stop; Clock Style; Alarm Sound |
 | Stop Timer / Dismiss Alarm | Shown while a timer runs (⌘.) |
 | Pause / Resume Reactions | He just idles calmly; audio capture stops (a timer still shows) |

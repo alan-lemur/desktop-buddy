@@ -19,6 +19,7 @@ enum RenderTool {
             let ids = args.dropFirst(i + 2).compactMap { CharacterID(rawValue: $0) }
             return castSheet(to: args[i + 1], ids: ids.isEmpty ? CharacterID.allCases : ids)
         }
+        if let i = args.firstIndex(of: "--render-food"), i + 1 < args.count { return foodSheet(to: args[i + 1]) }
         if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {
             return timerSheet(to: args[i + 1])
         }
@@ -168,6 +169,42 @@ enum RenderTool {
                 rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 22), scale: 0.95)
                 ((c == 0 ? "\(id.displayName) · \(st.0)" : st.0) as NSString).draw(at: NSPoint(x: ox + 6, y: oy + 4),
                     withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.darkGray])
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return write(ctx, to: path) ? 0 : 1
+    }
+
+    /// Every snack, then several companions through a snack (catch, bites, chewing, tummy pat) and a refusal.
+    static func foodSheet(to path: String) -> Int32 {
+        let cast: [(CharacterID, FoodKind)] = [(.sprig, .strawberry), (.rabbit, .carrot), (.squirrel, .acorn), (.elephant, .banana),
+                                               (.fluffyBalls, .grapes), (.fish, .peanut), (.lemur, .watermelon), (.owl, .broccoli)]
+        let times: [(String, Double, Bool)] = [("catch", 0.45, false), ("bite", 1.02, false), ("chew", 1.5, false), ("bite 3", 2.62, false),
+                                                ("pat", 3.8, false), ("full: no thanks", 1.3, true)]
+        let cell = 170, cols = max(times.count, 6), rows = cast.count + 2
+        let ctx = makeContext(cell * cols, cell * rows)
+        ctx.setFillColor(CGColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cell * cols, height: cell * rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        let label: (String, CGFloat, CGFloat) -> Void = { s, x, y in
+            (s as NSString).draw(at: NSPoint(x: x + 6, y: y + 4), withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.darkGray])
+        }
+        for (i, f) in FoodKind.allCases.enumerated() {
+            let ox = CGFloat(i % 6 * cell), oy = CGFloat((rows - 1 - i / 6) * cell)
+            var h = HeldFood(); h.kind = f
+            FoodRenderer.draw(h, in: ctx, at: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + CGFloat(cell) / 2), scale: 4)
+            label(f.displayName, ox, oy)
+        }
+        for (r, (id, food)) in cast.enumerated() {
+            for (c, tm) in times.enumerated() {
+                let ox = CGFloat(c * cell), oy = CGFloat((rows - 3 - r) * cell)
+                ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1)); ctx.stroke(CGRect(x: ox, y: oy, width: CGFloat(cell), height: CGFloat(cell)))
+                let rig = CharacterCatalog.make(id)
+                let v = EatClip.variant(food, favorite: id.favoriteFoods.contains(food), refuse: tm.2, serial: 0)
+                let (pose, particles) = simulate(.eat, seconds: tm.1, variant: v, rig: rig)
+                rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 22), scale: 0.95)
+                label(c == 0 ? "\(id.displayName) + \(food.displayName)" : tm.0, ox, oy)
             }
         }
         NSGraphicsContext.restoreGraphicsState()
