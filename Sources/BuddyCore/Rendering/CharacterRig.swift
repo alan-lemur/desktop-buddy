@@ -17,6 +17,7 @@ public struct RigInfo: Sendable {
     public var roomLeft = 80.0         // pose units available for group members to roam
     public var roomRight = 80.0
     public var anchorX: Double?        // character position in pose units, to keep group members in world space
+    public var timer: TimerCue?        // set while a timer runs (the clock to hold, how excited to be)
     public init() {}
 }
 

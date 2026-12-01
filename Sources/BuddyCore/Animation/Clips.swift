@@ -546,6 +546,89 @@ public struct LandClip: AnimationClip {
     }
 }
 
+// MARK: - Timer
+
+/// Holding the clock up in front of the chest while a timer or stopwatch runs.
+/// Calm at first (a gentle sway, glancing down at the clock); in the final stretch
+/// of a countdown he hops on the seconds, faster and higher as zero approaches.
+public struct TimerClip: AnimationClip {
+    public let name = "timer"
+    public var blendIn: Double { 0.4 }
+    public var lookWeight: Double { 0.6 }
+    public init() {}
+    public func pose(_ ctx: AnimContext) -> Pose {
+        let t = ctx.globalTime, k = ctx.intensity
+        let cue = ctx.timer ?? TimerCue(), u = cue.urgency
+        var p = Pose()
+        p.prop = .clock; p.propAmount = 1; p.clock = cue.face
+        p.armLAngle = -0.3; p.armRAngle = -0.3
+        p.armLBend = 0.15; p.armRBend = 0.15
+        p.lean = smoothNoise(t * 0.2, seed: 91) * 0.03 * k
+        p.rootX = smoothNoise(t * 0.1, seed: 92) * 1.2 * (1 - u)
+        p.headTilt = smoothNoise(t * 0.13, seed: 94) * 0.06
+        // Now and then he looks down to check the clock.
+        let check = smoothstep(ramp(smoothNoise(t * 0.15, seed: 93), 0.2, 0.45)) * (1 - u)
+        p.pupilY = -0.6 * check; p.headNod = 0.18 * check
+        p.mouthSmile = 0.4 + 0.5 * u
+        p.mouthOpen = 0.2 * u
+        p.eyeWide = 0.4 * u
+        p.blush = 0.6 * u
+        if let ph = cue.hopPhase {
+            // Hops land on whole seconds; bigger as the end gets close.
+            let amp = (cue.hopRate >= 2 ? 6.5 : cue.hopRate >= 1 ? 4.5 : 2.6) * k
+            let air = 0.6
+            if ph < air {
+                let x = ph / air
+                p.rootY = amp * 4 * x * (1 - x)
+                p.stretch = 0.07 * sin(.pi * x) * min(1, amp / 4)
+                p.legLLift = 1.4 * sin(.pi * x); p.legRLift = p.legLLift
+                p.armLAngle -= 0.12 * sin(.pi * x); p.armRAngle = p.armLAngle
+            } else {
+                let x = (ph - air) / (1 - air)
+                p.stretch = -0.08 * sin(.pi * x) * min(1, amp / 4)
+            }
+        }
+        return p
+    }
+}
+
+/// Time's up: the clock rings and shakes while he jumps up and down with it.
+public struct AlarmClip: AnimationClip {
+    public let name = "alarm"
+    public var blendIn: Double { 0.15 }
+    public var lookWeight: Double { 0 }
+    public var blinks: Bool { false }
+    public init() {}
+    public func pose(_ ctx: AnimContext) -> Pose {
+        let t = ctx.localTime, k = ctx.intensity
+        var p = Pose()
+        p.prop = .clock; p.propAmount = 1
+        p.clock = (ctx.timer ?? TimerCue()).face
+        p.clock.ringing = true
+        p.clock.shake = sin(t * 2 * .pi * 9)
+        let ph = fract(t * 2.2), air = 0.62
+        if ph < air {
+            let x = ph / air
+            p.rootY = 8 * k * 4 * x * (1 - x)
+            p.stretch = 0.09 * sin(.pi * x)
+            p.legLAngle = 0.35 * sin(.pi * x); p.legRAngle = p.legLAngle
+            p.legLLift = 2 * sin(.pi * x); p.legRLift = p.legLLift
+        } else {
+            p.stretch = -0.1 * sin(.pi * (ph - air) / (1 - air))
+        }
+        p.armLAngle = -0.3 + 0.06 * sin(t * 18); p.armRAngle = -0.3 + 0.06 * sin(t * 18 + 1)
+        p.armLBend = 0.15; p.armRBend = 0.15
+        p.lean = 0.06 * sin(t * 2.2 * .pi) * k
+        p.eyeHappy = 1; p.blush = 1
+        p.mouthSmile = 1; p.mouthOpen = 0.45 + 0.15 * sin(t * 9)
+        return p
+    }
+    public func emissions(_ ctx: AnimContext, dt: Double) -> [ParticleSpawn] {
+        if crossed(0.05, ctx, dt) { return [ParticleSpawn(.bang, at: .head)] }
+        return every(0.45, phase: 0.3, ctx, dt) ? [ParticleSpawn(.note, at: .head)] : []
+    }
+}
+
 // MARK: - Library
 
 /// Maps behavior states to clips. Swap or extend entries here to change how a
@@ -568,6 +651,8 @@ public enum ClipLibrary {
         case .walk: return WalkClip()
         case .carried: return CarriedClip()
         case .land: return LandClip()
+        case .timer: return TimerClip()
+        case .alarm: return AlarmClip()
         }
     }
 }

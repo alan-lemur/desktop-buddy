@@ -91,6 +91,7 @@ public struct SprigRenderer: CharacterRenderer {
         if !facingBack {
             drawFace(pose, ctx)
             if pose.prop == .popcorn, pose.propAmount > 0.01 { drawBucket(alpha: pose.propAmount, ctx) }
+            if pose.prop == .clock { ClockRenderer.draw(pose.clock, in: ctx, at: CGPoint(x: 0, y: 29), scale: 1.3, alpha: pose.propAmount) }
         }
         if lFront { drawArm(side: -1, angle: pose.armLAngle, bend: pose.armLBend, front: true, ctx) }
         if rFront { drawArm(side: 1, angle: pose.armRAngle, bend: pose.armRBend, front: true, ctx) }

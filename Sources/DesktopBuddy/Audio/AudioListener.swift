@@ -48,12 +48,33 @@ final class AudioListener {
         watchDefaultOutputDevice()
     }
 
+    private var ignoring = false
+
     /// Thread-safe snapshot of the most recent analysis.
     var scene: AudioScene {
         sceneLock.lock()
         defer { sceneLock.unlock() }
-        return status == .listening ? latest : .silent
+        return status == .listening && !ignoring ? latest : .silent
     }
+
+    /// While our own alarm rings, don't mistake it for music. Afterwards, start
+    /// the analysis fresh so the alarm leaves no trace in its history.
+    func setIgnoring(_ on: Bool) {
+        ignoreGeneration += 1
+        if on { ignoring = true; return }
+        // Keep ignoring a moment longer: buffers already captured still contain the alarm.
+        let gen = ignoreGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.ignoreGeneration == gen else { return }
+                let analyzer = self.analyzer
+                self.queue.async { analyzer.reset() }
+                self.sceneLock.lock(); self.latest = .silent; self.sceneLock.unlock()
+                self.ignoring = false
+            }
+        }
+    }
+    private var ignoreGeneration = 0
 
     func setWanted(_ on: Bool) {
         wanted = on

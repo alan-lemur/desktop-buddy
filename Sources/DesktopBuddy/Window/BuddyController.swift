@@ -14,6 +14,7 @@ import QuartzCore
 final class BuddyController: NSObject, CharacterViewDelegate {
     private let settings: Settings
     private let audio: AudioListener
+    private let timer: TimerController
     private let panel: BuddyPanel
     private let view: CharacterView
     private let animator = Animator(seed: UInt64.random(in: 1...UInt64.max))
@@ -45,9 +46,10 @@ final class BuddyController: NSObject, CharacterViewDelegate {
     private var loggedState: BuddyState?
     private var lastRenderTime: CFTimeInterval = 0
 
-    init(settings: Settings, audio: AudioListener) {
+    init(settings: Settings, audio: AudioListener, timer: TimerController) {
         self.settings = settings
         self.audio = audio
+        self.timer = timer
         let size = Self.windowSize(for: settings.size.points)
         panel = BuddyPanel(size: size)
         view = CharacterView(frame: NSRect(origin: .zero, size: size))
@@ -171,6 +173,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         p.isDragging = isDragging
         p.clicked = pendingClick
         pendingClick = false
+        p.timer = timer.cue()
 
         output = engine.update(p, settings.behavior)
         if debugLog {
@@ -198,7 +201,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         switch state {
         // 30 fps is plenty for cartoon motion and halves the work; skipping identical
         // frames (see `step`) brings calm states well below that.
-        case .dance, .carried, .walk, .surprise, .happy: return 30
+        case .dance, .carried, .walk, .surprise, .happy, .alarm: return 30
         case .sleep: return 15
         default: return 24
         }
@@ -221,6 +224,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         inputs.beatConfidence = output.beatConfidence
         inputs.beatEnergy = output.beatEnergy
         inputs.beatFromMusic = output.beatFromMusic
+        inputs.timer = timer.cue()
 
         framesFired += 1
         let rig = self.rig
@@ -230,6 +234,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         info.state = animator.state; info.variant = animator.variant; info.elapsed = animator.stateElapsed; info.dt = dt
         info.beatPhase = animator.beatClock.phase; info.bpm = animator.beatClock.bpm; info.energy = inputs.beatEnergy
         info.music = inputs.beatFromMusic; info.look = inputs.lookTarget; info.intensity = inputs.intensity; info.dragVelocity = dragVelocity
+        info.timer = inputs.timer
         let half = Double(view.bounds.width / 2 / view.scale) - 6
         info.roomLeft = half; info.roomRight = half
         info.anchorX = Double(panel.frame.midX / view.scale)
@@ -284,7 +289,11 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         tick()
     }
 
-    func characterClicked() { pendingClick = true }
+    func characterClicked() {
+        // Clicking the character is the quickest way to silence the alarm.
+        if timer.isRinging { timer.stop() }
+        pendingClick = true
+    }
 
     // MARK: Placement
 

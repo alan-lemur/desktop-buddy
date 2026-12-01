@@ -199,6 +199,16 @@ enum Kit {
         shared.drawBucket(alpha: alpha, ctx); ctx.restoreGState()
     }
 
+    /// Draws whatever the pose is holding: the popcorn bucket or the timer clock.
+    static func held(_ ctx: CGContext, _ p: Pose, bucket b: (Double, Double, Double), clock c: (Double, Double, Double)) {
+        guard p.propAmount > 0.01 else { return }
+        switch p.prop {
+        case .popcorn: bucket(ctx, alpha: p.propAmount, dx: b.0, dy: b.1, k: b.2)
+        case .clock: ClockRenderer.draw(p.clock, in: ctx, at: pt(c.0, c.1), scale: c.2, alpha: p.propAmount)
+        case .none: break
+        }
+    }
+
     static func particles(_ ctx: CGContext, _ list: [Particle]) { for p in list { shared.drawParticle(p, ctx) } }
 
     /// Applies the common transform: origin at the ground point, `scale` points per unit.

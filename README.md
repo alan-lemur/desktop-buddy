@@ -9,6 +9,9 @@ quietly reacts to what you're doing, and never asks for your attention.
 - Notices your cursor, gets startled if it sneaks up on him, then gets curious.
 - When you're away he looks around, stretches, yawns, sits down, swings his legs, and eventually naps.
 - Drag him anywhere. Click him and he's happy. Otherwise, clicks pass straight through to your apps.
+- Start a timer or stopwatch and he holds up the clock. Near the end of a countdown he starts hopping
+  on the seconds, faster and higher as zero gets close; when time's up the clock rings and he jumps
+  around with it until you click him.
 
 There are no buttons, notifications or text on the character. Everything is controlled from the menu bar.
 
@@ -27,6 +30,24 @@ inactivity, dragging and clicking), each in its own way.
 | **Snow Fox** | Graceful and reserved. Smaller hops, softer squash, flowing sway and rounded arm movement. Big fluffy physics tail that swishes and curls, twitching ears, and a curled-up "snowball" when sleeping, with the tail wrapped around. |
 
 Design reference and per-character review sheets live in [`Assets/`](Assets/README.md).
+
+## Timer & stopwatch
+
+From the menu bar (**Timer & Stopwatch ▸ …**) or the web version's Timer card:
+
+- **Countdown**: presets from 1 minute to 1 hour, or type your own (`7`, `7:30`, `1:15:00`, `90s`, `1h 20m`).
+  Pause, resume, add a minute, or stop. The time also shows next to the menu bar icon.
+- **Stopwatch**: counts up, with a little hop every full minute.
+- **The character holds the clock** the whole time. In the final stretch (a quarter of the timer,
+  8–60 s) they start hopping on the seconds: every two seconds, then every second, then twice a second
+  for the last five. The Fluffy Balls carry it on Puff's head while the other two bounce.
+- **When it ends** the clock rings and shakes and the character jumps around with it. Click the
+  character (or Dismiss Alarm) to stop it, or Snooze 1 Minute. It gives up on its own after a minute.
+- **Clock styles**: Alarm Clock (twin bells, a red wedge showing the time left), Digital (seven-segment
+  readout), Kitchen Timer (a tomato whose dial turns) and Hourglass (sand runs down).
+- **Alarm sounds**: Chimes, Ringing Bell, Beep Beep, Marimba and Birdsong. They're synthesized in code
+  (no audio files), start gently and get louder over 12 seconds. Picking one plays a preview.
+- The alarm is never mistaken for music: audio reactions ignore it while it rings.
 
 ## Requirements
 
@@ -66,6 +87,8 @@ B=.build/release/DesktopBuddy
 $B --render-gallery out.png          # contact sheet of every animation state
 $B --render-sequence dance frames/   # PNG frames of one state over 3 s
 $B --render-icon icon.png 512        # app icon artwork
+$B --render-timer out.png            # every character with each clock style, hopping and ringing
+open "build/Desktop Buddy.app" --args --start-timer 25s   # start a countdown at launch (or --start-stopwatch)
 $B --analyze some-audio-file.m4a     # print the audio analyzer's timeline for a file
 ```
 
@@ -84,7 +107,9 @@ defaults delete app.desktopbuddy.DesktopBuddy debugLog            # turn it off 
 | Sprig is … | Shows what he's currently doing |
 | Show / Hide Companion | Hides the character and stops all sensing |
 | Companion | Sprig, Alpaca, Fluffy Balls, Lemur or Snow Fox |
-| Pause / Resume Reactions | He just idles calmly; audio capture stops |
+| Timer & Stopwatch | Start a countdown (presets or Custom…) or stopwatch; pause, +1 minute, stop; Clock Style; Alarm Sound |
+| Stop Timer / Dismiss Alarm | Shown while a timer runs (⌘.) |
+| Pause / Resume Reactions | He just idles calmly; audio capture stops (a timer still shows) |
 | React to Music | Dance to music the Mac is playing |
 | React to Speech & Movies | Listen to speech; popcorn during long videos |
 | Let Them Wander | Occasional short strolls along the bottom of the screen |

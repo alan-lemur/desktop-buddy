@@ -2,6 +2,7 @@ import AppKit
 
 // Developer tools (no UI): rendering and offline audio analysis.
 let arguments = CommandLine.arguments
+if arguments.contains("--render-logo") { exit(LogoTool.run(arguments)) }
 if arguments.contains(where: { $0.hasPrefix("--render") }) { exit(RenderTool.run(arguments)) }
 if arguments.contains("--analyze") { exit(AnalyzeTool.run(arguments)) }
 

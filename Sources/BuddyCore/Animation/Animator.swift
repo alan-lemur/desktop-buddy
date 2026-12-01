@@ -37,6 +37,7 @@ public struct AnimatorInputs: Sendable {
     public var beatConfidence = 0.0
     public var beatEnergy = 0.6
     public var beatFromMusic = false
+    public var timer: TimerCue?
     public init() {}
 }
 
@@ -123,6 +124,7 @@ public final class Animator {
         ctx.beat.bpm = beatClock.bpm
         ctx.beat.energy = inputs.beatEnergy
         ctx.beat.fromMusic = inputs.beatFromMusic
+        ctx.timer = inputs.timer
 
         root = collapse(root)
         var pose = evaluate(root, ctx: ctx)

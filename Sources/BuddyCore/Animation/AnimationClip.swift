@@ -19,6 +19,8 @@ public struct AnimContext: Sendable {
     public var excitement: Double = 0
     /// Horizontal drag velocity in px/s while being carried.
     public var dragVelocity: Double = 0
+    /// The running timer, when the character is holding the clock.
+    public var timer: TimerCue?
     public init() {}
 }
 

@@ -17,6 +17,7 @@ public struct Perception: Sendable {
     public var audio = AudioScene.silent
     public var isDragging = false
     public var clicked = false              // a click (not a drag) on the character this tick
+    public var timer: TimerCue?             // a running timer / stopwatch / ringing alarm
     public var characterSize = 160.0        // points
     public var roomLeft = 0.0               // points available for walking
     public var roomRight = 0.0
@@ -150,6 +151,10 @@ public final class BehaviorEngine {
         if p.isDragging { queue.removeAll(); return (.carried, 0) }
         if state == .carried { return (.land, 0) }
 
+        // 1b. A ringing alarm beats everything else; a running timer is held up
+        //     (one-shots and pets still play, the clock comes back right after).
+        if let tm = p.timer, tm.ringing { queue.removeAll(); return (.alarm, 0) }
+
         // 2. Let one-shots finish (a pet can still interrupt calm ones).
         if let d = state.oneShotDuration, elapsed < d {
             let interruptible: Set<BuddyState> = [.lookAround, .stretch, .yawn]
@@ -163,6 +168,9 @@ public final class BehaviorEngine {
             queue.removeAll()
             return (.happy, 0)
         }
+
+        if p.timer != nil { queue.removeAll(); return (.timer, 0) }
+        if state == .alarm { return (.happy, 0) }   // dismissed: a happy little hop
 
         if s.paused { return (.idle, 0) }
 
@@ -310,7 +318,7 @@ public final class BehaviorEngine {
         switch state {
         case .listen, .popcorn:
             return p.screenCenterDirection.normalized * 0.8
-        case .sleep, .stretch, .yawn, .lookAround, .carried, .land:
+        case .sleep, .stretch, .yawn, .lookAround, .carried, .land, .alarm:
             return nil
         case .curious, .surprise:
             return p.cursor.map { cursorDirection($0, size: p.characterSize) }

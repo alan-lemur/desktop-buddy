@@ -37,6 +37,7 @@ public final class FluffyBallsRig: CharacterRig {
     private var t = 0.0, state: BuddyState?, prevState: BuddyState?, task: Task?, nextTask = 3.0
     private var lastBeat = -1, danceMove = "", segIdx = -99, anchorPrev: Double?, bounds = (-120.0, 120.0)
     private var pending: [(Double, () -> Void)] = []
+    private var lastHopPhase = 1.0
     public private(set) var motion = 0.0
 
     public init() {
@@ -226,6 +227,20 @@ public final class FluffyBallsRig: CharacterRig {
             }
         case .land: for b in B { b.ty = nil; b.collide = true }
         case .dance: dance(info)
+        case .timer:
+            // Puff carries the clock on its head; the other two bounce on the seconds,
+            // higher as time runs out.
+            let cue = info.timer, u = cue?.urgency ?? 0
+            for b in B { b.tx = b.home * 0.9; b.happy = 0.3 + 0.6 * u; b.wide = max(b.wide, 0.4 * u) }
+            if let ph = cue?.hopPhase {
+                if ph < lastHopPhase { for b in [B[0], B[2]] { hop(b, 110 + 170 * u + 40 * b.energy) } }
+                lastHopPhase = ph
+            } else { lastHopPhase = 1 }
+        case .alarm:
+            for b in B {
+                b.happy = 1; b.tx = b.home * 1.1; b.mouth = 0.35
+                if b.grounded, b.i != 1 || info.elapsed > 0.2 { hop(b, b.i == 1 ? 200 : 250 + 70 * b.energy) }
+            }
         default: break
         }
     }
@@ -429,7 +444,16 @@ public final class FluffyBallsRig: CharacterRig {
         }
         for b in balls.sorted(by: { ($0.z != $1.z) ? $0.z > $1.z : $0.y < $1.y }) { drawBall(ctx, b) }
         if pose.prop == .popcorn && pose.propAmount > 0.01 { Kit.bucket(ctx, alpha: pose.propAmount, dx: 3, dy: -6, k: 0.75) }
+        if pose.prop == .clock, let c = clockCenter {
+            ClockRenderer.draw(pose.clock, in: ctx, at: Kit.pt(c.x, c.y), scale: 0.95, alpha: pose.propAmount)
+        }
         Kit.particles(ctx, particles)
+    }
+
+    /// The clock rides on Puff's head.
+    private var clockCenter: Vec2? {
+        let b = balls[1]
+        return Vec2(b.x, b.y - b.r * b.sq + b.r * (1 - b.sq) + 12)
     }
 
     public func hitTest(_ u: Vec2, pose: Pose) -> Bool { balls.contains { hypot(u.x - $0.x, u.y - $0.y) < $0.r + 4 } }
@@ -441,6 +465,7 @@ public final class FluffyBallsRig: CharacterRig {
     public func contentBounds(pose: Pose) -> CGRect {
         var r = CGRect.null
         for b in balls { r = r.union(CGRect(x: b.x - b.r - 6, y: b.y - b.r - 4, width: 2 * b.r + 12, height: 2 * b.r + 22)) }
+        if pose.prop == .clock, let c = clockCenter { r = r.union(CGRect(x: c.x - 22, y: c.y - 16, width: 44, height: 40)) }
         return r.union(CGRect(x: r.minX, y: -4, width: 1, height: 1))
     }
 

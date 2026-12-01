@@ -15,6 +15,9 @@ enum RenderTool {
            let state = BuddyState(rawValue: args[i + 1]) {
             return sequence(state, dir: args[i + 2])
         }
+        if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {
+            return timerSheet(to: args[i + 1])
+        }
         if let i = args.firstIndex(of: "--render-icon"), i + 2 < args.count, let px = Int(args[i + 2]) {
             return icon(to: args[i + 1], pixels: px)
         }
@@ -23,7 +26,8 @@ enum RenderTool {
     }
 
     /// Simulate the animator and a character rig for `seconds` in `state`.
-    static func simulate(_ state: BuddyState, seconds: Double, variant: Int = 0, rig: CharacterRig = SprigRig()) -> (Pose, [Particle]) {
+    static func simulate(_ state: BuddyState, seconds: Double, variant: Int = 0, rig: CharacterRig = SprigRig(),
+                         timer: ((Double) -> TimerCue?)? = nil) -> (Pose, [Particle]) {
         let anim = Animator(seed: 3)
         var inputs = AnimatorInputs()
         inputs.targetBPM = 122
@@ -40,11 +44,13 @@ enum RenderTool {
         var t = 0.0
         while t < seconds {
             if state == .carried { inputs.dragVelocity = 300 * sin(t * 3) }
+            inputs.timer = timer?(t)
             pose = anim.update(dt: 1.0 / 60, inputs: inputs)
             var info = RigInfo()
             info.state = anim.state; info.variant = anim.variant; info.elapsed = anim.stateElapsed
             info.beatPhase = anim.beatClock.phase; info.bpm = anim.beatClock.bpm; info.energy = 0.8; info.music = true
             info.look = inputs.lookTarget; info.dragVelocity = inputs.dragVelocity; info.roomLeft = 72; info.roomRight = 72; info.anchorX = 0
+            info.timer = inputs.timer
             shown = rig.update(dt: 1.0 / 60, pose: pose, info: info)
             t += 1.0 / 60
         }
@@ -93,6 +99,45 @@ enum RenderTool {
             (s.0 as NSString).draw(at: NSPoint(x: ox + 8, y: oy + 8),
                                    withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .medium),
                                                     .foregroundColor: NSColor.darkGray])
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return write(ctx, to: path) ? 0 : 1
+    }
+
+    /// Every character with the timer: calm (each clock style), hopping near the end, and ringing.
+    static func timerSheet(to path: String) -> Int32 {
+        struct Sample { let label: String; let style: ClockStyle; let duration: Double; let elapsedAtEnd: Double; let simFor: Double }
+        let samples = [
+            Sample(label: "alarm clock", style: .alarm, duration: 300, elapsedAtEnd: 100, simFor: 1.5),
+            Sample(label: "digital", style: .digital, duration: 300, elapsedAtEnd: 28, simFor: 1.5),
+            Sample(label: "kitchen timer", style: .tomato, duration: 300, elapsedAtEnd: 160, simFor: 1.5),
+            Sample(label: "hourglass hop", style: .hourglass, duration: 120, elapsedAtEnd: 113.3, simFor: 2.3),
+            Sample(label: "ringing", style: .alarm, duration: 60, elapsedAtEnd: 61.3, simFor: 3.0),
+        ]
+        let cell = 230, cols = samples.count, rows = CharacterID.allCases.count
+        let ctx = makeContext(cell * cols, cell * rows)
+        ctx.setFillColor(CGColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cell * cols, height: cell * rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (r, id) in CharacterID.allCases.enumerated() {
+            for (c, s) in samples.enumerated() {
+                let ox = CGFloat(c * cell), oy = CGFloat((rows - 1 - r) * cell)
+                ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1))
+                ctx.stroke(CGRect(x: ox, y: oy, width: CGFloat(cell), height: CGFloat(cell)))
+                var timer = BuddyTimer()
+                let start = s.elapsedAtEnd - s.simFor
+                timer.startCountdown(s.duration, now: -start)
+                let rig = CharacterCatalog.make(id)
+                let state: BuddyState = s.elapsedAtEnd >= s.duration ? .alarm : .timer
+                let (pose, particles) = simulate(state, seconds: s.simFor, rig: rig) { t in
+                    _ = timer.update(now: t)
+                    return timer.cue(now: t, style: s.style)
+                }
+                rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 34), scale: 1.25)
+                (("\(id.displayName): \(s.label)") as NSString).draw(at: NSPoint(x: ox + 8, y: oy + 8),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.darkGray])
+            }
         }
         NSGraphicsContext.restoreGraphicsState()
         return write(ctx, to: path) ? 0 : 1

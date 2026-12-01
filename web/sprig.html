@@ -77,6 +77,12 @@ textarea {
 .picker { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .picker button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; border-radius: 12px; font-size: 11px; line-height: 1.2; text-align: center; }
 .picker canvas { width: 44px; height: 44px; }
+.readout { font: 600 34px/1.1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.readout.ringing { color: var(--accent); }
+.field { font: 15px var(--body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; min-width: 0; flex: 1 1 120px; }
+.field:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.picker.clocks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.picker.clocks canvas { width: 40px; height: 36px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
 </style>
 
@@ -95,6 +101,28 @@ textarea {
     <div class="card">
       <h2>Companion</h2>
       <div class="picker" id="picker"></div>
+    </div>
+
+    <div class="card" id="timerCard">
+      <h2>Timer</h2>
+      <div class="readout" id="readout">0:00</div>
+      <p class="hint" id="timerHint">They'll hold up the clock, get bouncy near the end, and ring when time's up.</p>
+      <div class="row" id="presets">
+        <button data-min="1">1 min</button><button data-min="5">5 min</button><button data-min="10">10 min</button><button data-min="25">25 min</button>
+      </div>
+      <form class="row" id="timerForm">
+        <input class="field" id="timerInput" placeholder="7:30, 90s, 1h 20m" aria-label="Custom time" autocomplete="off">
+        <button class="primary" type="submit">Start</button>
+      </form>
+      <p class="note" id="timerMsg" hidden></p>
+      <div class="row">
+        <button id="swBtn">Stopwatch</button><button id="pauseBtn" hidden>Pause</button>
+        <button id="plusBtn" hidden>+1 min</button><button id="stopBtn" hidden>Stop</button>
+      </div>
+      <div class="picker clocks" id="clockPicker" role="group" aria-label="Clock style"></div>
+      <div class="row"><span class="label">Sound</span>
+        <select class="field" id="soundSel" aria-label="Alarm sound"></select><button id="soundTest">Play</button>
+      </div>
     </div>
 
     <div class="card">
@@ -180,8 +208,8 @@ const hump = (t, a, b) => (t > a && t < b) ? Math.sin(Math.PI * (t - a) / (b - a
 const POSE = { rootX: 0, rootY: 0, lean: 0, stretch: 0, turn: 0, spin: 0, sit: 0, headTilt: 0, headNod: 0,
   eyeOpen: 1, eyeHappy: 0, eyeWide: 0, pupilX: 0, pupilY: 0, mouthOpen: 0, mouthSmile: 0.35, blush: 0,
   armLAngle: 0.3, armLBend: 0.2, armRAngle: 0.3, armRBend: 0.2, legLAngle: 0, legRAngle: 0, legLLift: 0, legRLift: 0,
-  sproutBend: 0, prop: 0, propAmount: 0 };
-const NUMKEYS = Object.keys(POSE).filter(k => k !== "prop" && k !== "spin");
+  sproutBend: 0, prop: 0, propAmount: 0, clock: null };
+const NUMKEYS = Object.keys(POSE).filter(k => k !== "prop" && k !== "spin" && k !== "clock");
 const P = () => ({ ...POSE });
 function blendPose(a, b, t) {
   if (t <= 0) return a; if (t >= 1) return b;
@@ -191,6 +219,7 @@ function blendPose(a, b, t) {
   if (a.prop === b.prop) { p.prop = a.prop; }
   else if (b.prop) { p.prop = b.prop; p.propAmount = b.propAmount * t; }
   else { p.prop = a.prop; p.propAmount = a.propAmount * (1 - t); }
+  p.clock = b.prop === 2 ? b.clock : a.clock;
   return p;
 }
 
@@ -348,9 +377,38 @@ const CLIPS = {
     const sq = keys([[0, 0], [0.08, 1], [0.25, -0.5], [0.45, 0.15], [0.7, 0]], c.t), p = P();
     p.stretch = -0.16 * sq; p.armLAngle = p.armRAngle = 0.2 + 0.9 * Math.max(0, sq); p.eyeOpen = 1 - 0.5 * Math.max(0, sq); p.mouthSmile = 0.5; return p; } },
 };
+// Holding the clock while a timer runs; hops land on whole seconds near the end.
+CLIPS.timer = { blend: 0.4, look: 0.6, blinks: true, pose(c) {
+  const t = c.g, k = c.k, cue = c.timer || { face: null, urgency: 0, hopPhase: null, hopRate: 0 }, u = cue.urgency, p = P();
+  p.prop = 2; p.propAmount = 1; p.clock = cue.face;
+  p.armLAngle = p.armRAngle = -0.3; p.armLBend = p.armRBend = 0.15;
+  p.lean = noise(t * 0.2, 91) * 0.03 * k; p.rootX = noise(t * 0.1, 92) * 1.2 * (1 - u); p.headTilt = noise(t * 0.13, 94) * 0.06;
+  const check = smooth((noise(t * 0.15, 93) - 0.2) / 0.25) * (1 - u);
+  p.pupilY = -0.6 * check; p.headNod = 0.18 * check;
+  p.mouthSmile = 0.4 + 0.5 * u; p.mouthOpen = 0.2 * u; p.eyeWide = 0.4 * u; p.blush = 0.6 * u;
+  if (cue.hopPhase != null) {
+    const amp = (cue.hopRate >= 2 ? 6.5 : cue.hopRate >= 1 ? 4.5 : 2.6) * k, air = 0.6, ph = cue.hopPhase;
+    if (ph < air) { const x = ph / air; p.rootY = amp * 4 * x * (1 - x); p.stretch = 0.07 * Math.sin(Math.PI * x) * Math.min(1, amp / 4);
+      p.legLLift = p.legRLift = 1.4 * Math.sin(Math.PI * x); p.armLAngle = p.armRAngle = -0.3 - 0.12 * Math.sin(Math.PI * x); }
+    else p.stretch = -0.08 * Math.sin(Math.PI * (ph - air) / (1 - air)) * Math.min(1, amp / 4);
+  }
+  return p; } };
+// Time's up: the clock rings and shakes while they jump up and down with it.
+CLIPS.alarm = { blend: 0.15, look: 0, blinks: false, pose(c) {
+  const t = c.t, k = c.k, p = P();
+  p.prop = 2; p.propAmount = 1; p.clock = { ...((c.timer && c.timer.face) || { style: "alarm", text: "0:00", progress: 1, countdown: true }), ringing: true, shake: Math.sin(t * TAU * 9) };
+  const ph = fract(t * 2.2), air = 0.62;
+  if (ph < air) { const x = ph / air; p.rootY = 8 * k * 4 * x * (1 - x); p.stretch = 0.09 * Math.sin(Math.PI * x);
+    p.legLAngle = p.legRAngle = 0.35 * Math.sin(Math.PI * x); p.legLLift = p.legRLift = 2 * Math.sin(Math.PI * x); }
+  else p.stretch = -0.1 * Math.sin(Math.PI * (ph - air) / (1 - air));
+  p.armLAngle = -0.3 + 0.06 * Math.sin(t * 18); p.armRAngle = -0.3 + 0.06 * Math.sin(t * 18 + 1); p.armLBend = p.armRBend = 0.15;
+  p.lean = 0.06 * Math.sin(t * 2.2 * Math.PI) * k; p.eyeHappy = 1; p.blush = 1; p.mouthSmile = 1; p.mouthOpen = 0.45 + 0.15 * Math.sin(t * 9);
+  return p; },
+  emit(c, dt) { if (crossed(0.05, c, dt)) return [["bang", "head"]]; return every(0.45, 0.3, c, dt) ? [["note", "head"]] : []; } };
 const CAPTION = { idle: "hanging out", lookAround: "looking around", stretch: "stretching", yawn: "yawning", sit: "sitting",
   sleep: "napping", dance: "dancing", listen: "listening", popcorn: "watching with popcorn", surprise: "startled",
-  curious: "curious", happy: "happy", walk: "strolling", carried: "being carried", land: "landing" };
+  curious: "curious", happy: "happy", walk: "strolling", carried: "being carried", land: "landing",
+  timer: "keeping time", alarm: "ringing the alarm!" };
 
 // ---------- particles ----------
 class Particles {
@@ -405,7 +463,7 @@ class Animator {
     this.bpm = approach(this.bpm, inp.bpm, 0.4 + 2 * inp.beatConf, dt);
     if (inp.beatObs != null) this.phase += wrapHalf(inp.beatObs - fract(this.phase)) * Math.min(1, 2.5 * inp.beatConf * dt);
     this.phase += dt * this.bpm / 60;
-    const c = { g: this.time, k: inp.intensity, look: inp.look, excite: inp.excite, dragV: inp.dragV,
+    const c = { g: this.time, k: inp.intensity, look: inp.look, excite: inp.excite, dragV: inp.dragV, timer: inp.timer || null,
       beat: { phase: this.phase, bpm: this.bpm, energy: inp.energy, music: inp.music } };
     this.root = this.collapse(this.root);
     const p = this.evalNode(this.root, { ...c });
@@ -483,7 +541,7 @@ function drawSprig(ctx, pose, parts, ox, oy, scale, dpr) {
   if (!back) { ctx.fillStyle = C.belly; ell(ctx, pose.turn * 6, 27, 19, 14); ctx.fill(); }
   else { ctx.fillStyle = C.shadeB; ell(ctx, 0, 24.5, 3, 2.5); ctx.fill(); }
   ctx.restore(); ctx.strokeStyle = C.line; ctx.lineWidth = LW; ctx.stroke(BODY);
-  if (!back) { face(ctx, pose); if (pose.prop && pose.propAmount > 0.01) bucket(ctx, pose.propAmount); }
+  if (!back) { face(ctx, pose); held(ctx, pose, 0, 0, 1, 0, 29, 1.3); }
   if (lF) arm(ctx, -1, pose.armLAngle, pose.armLBend, true);
   if (rF) arm(ctx, 1, pose.armRAngle, pose.armRBend, true);
   ctx.restore(); ctx.restore();
@@ -799,7 +857,7 @@ class AlpacaRig {
     }
     miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9);
     ctx.restore();
-    if (!back && p.prop && p.propAmount > 0.01) bucketAt(ctx, p.propAmount, 0, 2, 0.9);
+    if (!back) held(ctx, p, 0, 2, 0.9, 0, 27, 1.05);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
     ctx.restore(); ctx.restore();
     for (const q of parts) particle(ctx, q);
@@ -892,7 +950,7 @@ class LemurRig {
     }
     miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9);
     ctx.restore();
-    if (!back && p.prop && p.propAmount > 0.01) bucketAt(ctx, p.propAmount, 0, 0, 0.9);
+    if (!back) held(ctx, p, 0, 0, 0.9, 0, 30, 1.1);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
     ctx.restore();
     if (this.front) { ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx, back); ctx.restore(); }
@@ -977,7 +1035,7 @@ class FoxRig {
     }
     miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85);
     ctx.restore();
-    if (!back && p.prop && p.propAmount > 0.01) bucketAt(ctx, p.propAmount, 0, 0, 0.9);
+    if (!back) held(ctx, p, 0, 0, 0.9, 0, 29, 1.1);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
     ctx.restore();
     if (curled) { ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx); ctx.restore(); }
@@ -1127,6 +1185,15 @@ class BallsRig {
       return;
     }
     if (st === "land") { B.forEach(b => { b.ty = null; b.collide = true; }); return; }
+    if (st === "timer") {
+      // Puff carries the clock; the other two bounce on the seconds, higher as time runs out.
+      const cue = info.timer, u = cue ? cue.urgency : 0;
+      B.forEach(b => { b.tx = b.home * 0.9; b.happy = 0.3 + 0.6 * u; b.wide = Math.max(b.wide, 0.4 * u); });
+      if (cue && cue.hopPhase != null) { if (cue.hopPhase < (this.lastHop ?? 1)) for (const b of [B[0], B[2]]) this.hop(b, 110 + 170 * u + 40 * b.energy); this.lastHop = cue.hopPhase; }
+      else this.lastHop = 1;
+      return;
+    }
+    if (st === "alarm") { B.forEach(b => { b.happy = 1; b.tx = b.home * 1.1; b.mouth = 0.35; if (b.grounded && (b.i !== 1 || info.elapsed > 0.2)) this.hop(b, b.i === 1 ? 200 : 250 + 70 * b.energy); }); return; }
     if (st === "dance") this.dance(info);
   }
   dance(info) {
@@ -1251,9 +1318,11 @@ class BallsRig {
     for (const b of this.balls) { const air = Math.min(Math.max(b.y - b.r, 0) / 40, 0.7); ctx.fillStyle = `rgba(0,0,0,${0.11 * (1 - air)})`; ell(ctx, b.x, 1.5, b.r * (1 - air * 0.5), 2.4); ctx.fill(); }
     const order = [...this.balls].sort((a, b) => (b.z - a.z) || (a.y - b.y));
     for (const b of order) this.drawBall(ctx, b);
-    if (pose.prop && pose.propAmount > 0.01) bucketAt(ctx, pose.propAmount, 3, -6, 0.75);
+    if (pose.prop === 1 && pose.propAmount > 0.01) bucketAt(ctx, pose.propAmount, 3, -6, 0.75);
+    if (pose.prop === 2 && pose.clock) { const c = this.clockAt(); drawClock(ctx, pose.clock, c.x, c.y, 0.95, pose.propAmount); }
     for (const q of parts) particle(ctx, q);
   }
+  clockAt() { const b = this.balls[1]; return { x: b.x, y: b.y - b.r * b.sq + b.r * (1 - b.sq) + 12 }; }   // rides on Puff's head
   hit(ux, uy) { return this.balls.some(b => Math.hypot(ux - b.x, uy - b.y) < b.r + 4); }
   top() { return this.balls.reduce((a, b) => (b.y + b.r > a.y + a.r ? b : a)); }
   anchor(kind) { const b = this.top(); return kind === "mouth" ? { x: b.x + 2, y: b.y - 2 } : { x: b.x + 6, y: b.y + b.r + 6 }; }
@@ -1267,6 +1336,218 @@ const CHARACTERS = [
   { id: "lemur", name: "Lemur", make: () => new LemurRig() },
   { id: "fox", name: "Snow Fox", make: () => new FoxRig() },
 ];
+
+// ---------- timer & stopwatch (same logic as the Mac app's BuddyTimer) ----------
+const RING_LIMIT = 60;
+const CLOCK_STYLES = [["alarm", "Alarm clock"], ["digital", "Digital"], ["tomato", "Kitchen timer"], ["hourglass", "Hourglass"]];
+const ALARM_SOUNDS = [["chimes", "Chimes", 2.0], ["bell", "Ringing bell", 1.7], ["beeps", "Beep beep", 1.25], ["marimba", "Marimba", 1.6], ["birds", "Birdsong", 2.2]];
+class BuddyTimer {
+  constructor() { this.duration = null; this.phase = "off"; this.runStart = 0; this.banked = 0; this.ringStart = 0; }
+  get active() { return this.phase !== "off"; }
+  get countdown() { return this.duration != null; }
+  startCountdown(sec, now) { this.duration = Math.max(1, sec); this.phase = "running"; this.runStart = now; this.banked = 0; }
+  startStopwatch(now) { this.duration = null; this.phase = "running"; this.runStart = now; this.banked = 0; }
+  pause(now) { if (this.phase !== "running") return; this.banked += now - this.runStart; this.phase = "paused"; }
+  resume(now) { if (this.phase !== "paused") return; this.runStart = now; this.phase = "running"; }
+  togglePause(now) { if (this.phase === "running") this.pause(now); else if (this.phase === "paused") this.resume(now); }
+  stop() { this.phase = "off"; this.banked = 0; }
+  update(now) {
+    if (this.phase === "running" && this.duration != null && this.elapsed(now) >= this.duration) {
+      this.phase = "ringing"; this.ringStart = this.runStart + (this.duration - this.banked); this.banked = this.duration; return "finished";
+    }
+    if (this.phase === "ringing" && now - this.ringStart >= RING_LIMIT) { this.phase = "off"; return "silenced"; }
+    return null;
+  }
+  elapsed(now) { return this.phase === "running" ? this.banked + Math.max(0, now - this.runStart) : this.phase === "off" ? 0 : this.banked; }
+  remaining(now) { return this.duration == null ? null : Math.max(0, this.duration - this.elapsed(now)); }
+  static rampWindow(d) { return clamp(Math.round(d * 0.25 / 4) * 4, 8, 60); }
+  urgency(now) { if (this.duration == null) return 0; if (this.phase === "ringing") return 1; return clamp(1 - this.remaining(now) / BuddyTimer.rampWindow(this.duration), 0, 1); }
+  static format(sec, up) {
+    const s = up ? Math.ceil(sec - 1e-6) : Math.floor(sec + 1e-6), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60, two = n => String(n).padStart(2, "0");
+    return h > 0 ? `${h}:${two(m)}:${two(x)}` : `${m}:${two(x)}`;
+  }
+  text(now) { const r = this.remaining(now); return r != null ? BuddyTimer.format(r, true) : BuddyTimer.format(this.elapsed(now), false); }
+  cue(now, style) {
+    if (!this.active) return null;
+    const e = this.elapsed(now), ringing = this.phase === "ringing";
+    const c = { face: { style, text: this.text(now), progress: 0, countdown: this.countdown, blinkOff: this.phase === "paused" && fract(now / 1.2) > 0.6, ringing, shake: 0 },
+      urgency: 0, hopPhase: null, hopRate: 0, ringing };
+    if (this.duration != null) {
+      const r = this.remaining(now), w = BuddyTimer.rampWindow(this.duration);
+      c.face.progress = clamp(e / this.duration, 0, 1); c.urgency = this.urgency(now);
+      if (this.phase === "running" && r < w && r > 0) { c.hopRate = r > w / 2 ? 0.5 : r > 5 ? 1 : 2; c.hopPhase = 1 - fract(r * c.hopRate); }
+    } else {
+      c.face.progress = fract(e / 60);
+      if (this.phase === "running" && e > 1 && fract(e / 60) * 60 < 0.8) { c.hopPhase = fract(e / 60) * 60 / 0.8; c.hopRate = 1; }
+    }
+    return c;
+  }
+  // "5" (minutes), "7:30", "1:05:00", "90s", "2m", "1h 30m", "1.5h" → seconds, or null.
+  static parse(raw) {
+    const s = String(raw).toLowerCase().trim(); if (!s) return null;
+    if (s.includes(":")) {
+      const parts = s.split(":").map(x => x.trim() === "" ? NaN : Number(x));
+      if (parts.length > 3 || parts.some(x => !(x >= 0))) return null;
+      const t = parts.reduce((a, x) => a * 60 + x, 0); return t > 0 ? t : null;
+    }
+    if (/^\d*\.?\d+$/.test(s)) { const m = Number(s); return m > 0 ? m * 60 : null; }
+    const re = /(\d*\.?\d+)\s*([hms])/g; let total = 0, used = "", m;
+    while ((m = re.exec(s))) { total += Number(m[1]) * (m[2] === "h" ? 3600 : m[2] === "m" ? 60 : 1); used += m[0]; }
+    if (s.replace(/\s+/g, "") !== used.replace(/\s+/g, "") || total <= 0) return null;
+    return total;
+  }
+}
+
+// ---------- the held clock (mirrors ClockRenderer.swift; y is up) ----------
+const CK = { ink: "#4b2d28" };
+function rrect(x, y, w, h, r) { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; }
+function ellPath(cx, cy, rx, ry) { const p = new Path2D(); p.ellipse(cx, cy, Math.max(rx, 0.01), Math.max(ry, 0.01), 0, 0, TAU); return p; }
+function strokeP(ctx, path, color, w) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(path); }
+function fillP(ctx, path, color) { ctx.fillStyle = color; ctx.fill(path); }
+function linePath(pts) { const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]); return p; }
+function drawClock(ctx, f, cx, cy, k, alpha = 1) {
+  if (alpha <= 0.01) return;
+  ctx.save(); ctx.globalAlpha *= clamp(alpha, 0, 1); ctx.translate(cx, cy); ctx.scale(k, k);
+  if (f.ringing) ctx.rotate(-f.shake * 0.12);
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ({ alarm: clockAlarm, digital: clockDigital, tomato: clockTomato, hourglass: clockHourglass }[f.style] || clockAlarm)(ctx, f);
+  if (f.ringing) {
+    const a = Math.abs(f.shake);
+    for (const x of [-1, 1]) [5, 9].forEach((r, j) => {
+      const p = new Path2D(); const c0 = x > 0 ? -0.5 : Math.PI - 0.5; p.arc(x * 16, 10, r, c0, c0 + 1);
+      strokeP(ctx, p, `rgba(75,45,40,${0.25 + 0.6 * a * (j === 0 ? 1 : 0.7)})`, 1.3);
+    });
+  }
+  ctx.restore();
+}
+function pauseBadge(ctx, x, y) { paint(ctx, ellPath(x, y, 3.6, 3.6), "#ffffff", CK.ink, 0.9); for (const dx of [-1, 1]) fillP(ctx, rrect(x + dx * 1.1 - 0.55, y - 1.7, 1.1, 3.4, 0.4), CK.ink); }
+function clockAlarm(ctx, f) {
+  const s = f.ringing ? f.shake : 0;
+  for (const x of [-1, 1]) { const leg = linePath([[x * 7, -10], [x * 10.5, -15]]); strokeP(ctx, leg, CK.ink, 3.6); strokeP(ctx, leg, "#e7a33e", 1.6); }
+  for (const x of [-1, 1]) {
+    ctx.save(); ctx.translate(x * 9, 11); ctx.rotate(-x * 0.6 + s * 0.3);
+    const bell = new Path2D(); bell.moveTo(-6, 0); bell.bezierCurveTo(-6, 8.5, 6, 8.5, 6, 0); bell.closePath();
+    paint(ctx, bell, "#f2c14e", CK.ink, 1.4); fillP(ctx, ellPath(-2, 4, 1.5, 1.2), "#fff1c4"); ctx.restore();
+  }
+  strokeP(ctx, linePath([[0, 12], [s * 3, 16.5]]), CK.ink, 1.4);
+  paint(ctx, ellPath(s * 3, 17, 1.8, 1.8), "#f2c14e", CK.ink, 1.1);
+  paint(ctx, ellPath(0, 0, 13, 13), "#ef7f6a", CK.ink, 1.6);
+  paint(ctx, ellPath(0, 0, 10.2, 10.2), "#fff8ec", CK.ink, 1.0);
+  const frac = f.countdown ? 1 - f.progress : f.progress;
+  if (frac > 0.002) {
+    const w = new Path2D(); w.moveTo(0, 0); w.arc(0, 0, 7.8, Math.PI / 2, Math.PI / 2 - frac * TAU, true); w.closePath();
+    fillP(ctx, w, f.countdown ? "rgba(255,156,140,0.75)" : "rgba(143,214,181,0.75)");
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * TAU, r0 = i % 3 === 0 ? 7.6 : 8.4;
+    strokeP(ctx, linePath([[Math.sin(a) * r0, Math.cos(a) * r0], [Math.sin(a) * 9.3, Math.cos(a) * 9.3]]), CK.ink, i % 3 === 0 ? 1.1 : 0.7);
+  }
+  const a = frac * TAU; strokeP(ctx, linePath([[0, 0], [Math.sin(a) * 7.2, Math.cos(a) * 7.2]]), CK.ink, 1.5);
+  fillP(ctx, ellPath(0, 0, 1.4, 1.4), CK.ink);
+  if (f.blinkOff) pauseBadge(ctx, 0, -4.5);
+}
+function clockDigital(ctx, f) {
+  const flash = f.ringing && f.shake > 0;
+  for (const x of [-1, 1]) paint(ctx, rrect(x * 11 - 2.5, -14, 5, 3.5, 1.5), "#5fa596", CK.ink, 1.2);
+  for (const x of [-1, 1]) paint(ctx, rrect(x * 8 - 3, 10, 6, 3.4, 1.2), "#f2c14e", CK.ink, 1.1);
+  paint(ctx, rrect(-17.5, -12, 35, 23, 5.5), "#8ad1c2", CK.ink, 1.6);
+  fillP(ctx, rrect(-15.5, -10, 31, 4, 2), "#6fbcab");
+  paint(ctx, rrect(-14.5, -7.5, 29, 16, 3), flash ? "#47695f" : "#2f3b3a", CK.ink, 1.1);
+  sevenSeg(ctx, f.text, 0, 0.5, 25, 10, f.blinkOff ? "rgba(159,245,200,0.18)" : "#9ff5c8");
+}
+function clockTomato(ctx, f) {
+  const body = ellPath(0, -1, 15.5, 13.5);
+  paint(ctx, body, "#ee5b4b", CK.ink, 1.6);
+  ctx.save(); ctx.clip(body);
+  fillP(ctx, ellPath(4, -9, 15, 8), "#d4473a");
+  ctx.fillStyle = "#fff3dd"; ctx.fillRect(-17, -4.2, 34, 7.4); ctx.strokeStyle = CK.ink; ctx.lineWidth = 0.9; ctx.strokeRect(-17, -4.2, 34, 7.4);
+  const turn = (f.countdown ? 1 - f.progress : f.progress) * TAU;
+  for (let i = 0; i < 24; i++) {
+    const th = i / 24 * TAU - turn; if (Math.cos(th) <= 0.05) continue;
+    const x = 15.5 * Math.sin(th), major = i % 4 === 0;
+    strokeP(ctx, linePath([[x, 3.2], [x, major ? -1.4 : 0.8]]), `rgba(75,45,40,${0.35 + 0.65 * Math.cos(th)})`, major ? 1.1 : 0.7);
+  }
+  ctx.restore();
+  strokeP(ctx, body, CK.ink, 1.6);
+  fillP(ctx, ellPath(-8, 5, 3.2, 2), "rgba(255,255,255,0.4)");
+  const ptr = linePath([[-2, 5.4], [2, 5.4], [0, 2.2]]); ptr.closePath(); paint(ctx, ptr, CK.ink, CK.ink, 0.6);
+  const leaves = new Path2D();
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * TAU + 0.3, b = a + Math.PI / 5;
+    if (i === 0) leaves.moveTo(Math.sin(a) * 7, 11.5 + Math.cos(a) * 3); else leaves.lineTo(Math.sin(a) * 7, 11.5 + Math.cos(a) * 3);
+    leaves.lineTo(Math.sin(b) * 2.4, 11.8 + Math.cos(b) * 1.2);
+  }
+  leaves.closePath(); paint(ctx, leaves, "#75c35e", CK.ink, 1.1);
+  const stem = new Path2D(); stem.moveTo(0, 12); stem.quadraticCurveTo(-0.5, 15, 2, 16.5); strokeP(ctx, stem, CK.ink, 2.6); strokeP(ctx, stem, "#45883b", 1.2);
+  if (f.blinkOff) pauseBadge(ctx, 0, -8.5);
+}
+function clockHourglass(ctx, f) {
+  const p = clamp(f.progress, 0, 1);
+  for (const x of [-1, 1]) { const post = linePath([[x * 11, -12], [x * 11, 12]]); strokeP(ctx, post, CK.ink, 3.2); strokeP(ctx, post, "#b07a48", 1.5); }
+  const g = new Path2D();
+  g.moveTo(-8.5, 12); g.lineTo(8.5, 12); g.bezierCurveTo(9.5, 5, 2, 2.5, 1.3, 0); g.bezierCurveTo(2, -2.5, 9.5, -5, 8.5, -12);
+  g.lineTo(-8.5, -12); g.bezierCurveTo(-9.5, -5, -2, -2.5, -1.3, 0); g.bezierCurveTo(-2, 2.5, -9.5, 5, -8.5, 12); g.closePath();
+  fillP(ctx, g, "rgba(232,246,255,0.85)");
+  ctx.save(); ctx.clip(g); ctx.fillStyle = "#f2c879";
+  const top = 10.5 * (1 - p); if (top > 0.05) ctx.fillRect(-10, 0.6, 20, top);
+  const pile = 10.5 * p;
+  if (pile > 0.05) { const m = new Path2D(); m.moveTo(-10, -12.5); m.lineTo(-10, -12 + pile * 0.6); m.quadraticCurveTo(0, -12 + pile * 1.4, 10, -12 + pile * 0.6); m.lineTo(10, -12.5); m.closePath(); fillP(ctx, m, "#f2c879"); }
+  if (p > 0.001 && p < 0.999 && !f.blinkOff) strokeP(ctx, linePath([[0, 0.8], [0, -12 + pile]]), "#f2c879", 0.9);
+  ctx.restore();
+  strokeP(ctx, g, CK.ink, 1.2);
+  fillP(ctx, ellPath(-5, 7, 0.9, 2.2), "rgba(255,255,255,0.8)");
+  for (const y of [-1, 1]) paint(ctx, rrect(-13.5, y * 13.2 - 2, 27, 4, 2), "#c98f5b", CK.ink, 1.3);
+  if (f.blinkOff) pauseBadge(ctx, 0, 4.5);
+}
+const SEGS = { "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g" };
+function sevenSeg(ctx, text, cx, cy, maxW, height, color) {
+  const dw = 0.55, colon = 0.3, gap = 0.18;
+  let units = -gap; for (const ch of text) units += (ch === ":" ? colon : dw) + gap;
+  const h = Math.min(height, maxW / Math.max(units, 0.1)), th = h * 0.15;
+  let x = cx - units * h / 2; const y0 = cy - h / 2; ctx.fillStyle = color;
+  const bar = (x0, yy, len, horiz) => { const r = horiz ? [x0 + th * 0.6, yy - th / 2, len - th * 1.2, th] : [x0 - th / 2, yy + th * 0.6, th, len - th * 1.2]; ctx.fill(rrect(r[0], r[1], r[2], r[3], th / 2)); };
+  for (const ch of text) {
+    if (ch === ":") { for (const yy of [0.3, 0.7]) ctx.fillRect(x + (colon * h - th) / 2, y0 + yy * h - th / 2, th, th); x += (colon + gap) * h; continue; }
+    const w = dw * h, on = SEGS[ch] || "", L = x + th / 2, R = x + w - th / 2, B = y0 + th / 2, M = y0 + h / 2, T = y0 + h - th / 2;
+    if (on.includes("a")) bar(L, T, R - L, true); if (on.includes("g")) bar(L, M, R - L, true); if (on.includes("d")) bar(L, B, R - L, true);
+    if (on.includes("f")) bar(L, M, T - M, false); if (on.includes("b")) bar(R, M, T - M, false);
+    if (on.includes("e")) bar(L, B, M - B, false); if (on.includes("c")) bar(R, B, M - B, false);
+    x += (dw + gap) * h;
+  }
+}
+// Whatever a pose holds: the popcorn bucket (prop 1) or the timer clock (prop 2).
+function held(ctx, p, bx, by, bk, cx, cy, ck) {
+  if (!(p.propAmount > 0.01)) return;
+  if (p.prop === 1) bucketAt(ctx, p.propAmount, bx, by, bk);
+  else if (p.prop === 2 && p.clock) drawClock(ctx, p.clock, cx, cy, ck, p.propAmount);
+}
+
+// ---------- alarm sounds (synthesized; same formulas as AlarmSound.swift) ----------
+function renderAlarm(id, sr) {
+  const def = ALARM_SOUNDS.find(a => a[0] === id) || ALARM_SOUNDS[0], n = Math.floor(def[2] * sr), out = new Float32Array(n);
+  const strike = (t0, f, partials, decay, length, gain = 1) => {
+    const a = Math.floor(t0 * sr), len = Math.floor(length * sr);
+    for (let i = 0; i < len && a + i < n; i++) {
+      const t = i / sr, env = Math.min(1, t / 0.004) * Math.exp(-t * decay); let v = 0;
+      partials.forEach(([r, g], k) => { v += g * Math.sin(TAU * f * r * t) * Math.exp(-t * decay * k * 0.6); });
+      out[a + i] += v * env * gain;
+    }
+  };
+  if (def[0] === "chimes") [1318.5, 1046.5, 784].forEach((f, j) => strike(j * 0.36, f, [[1, 1], [2.76, 0.35], [5.4, 0.12]], 2.6, 1.25));
+  else if (def[0] === "bell") { for (let t = 0; t < 1.15; t += 1 / 18) strike(t, 1480, [[1, 1], [1.52, 0.5], [2.71, 0.25]], 9, 0.25, 0.55); }
+  else if (def[0] === "beeps") {
+    for (let j = 0; j < 4; j++) { const a = Math.floor(j * 0.16 * sr), len = Math.floor(0.09 * sr);
+      for (let i = 0; i < len && a + i < n; i++) { const t = i / sr, env = Math.min(1, t / 0.005) * Math.min(1, (0.09 - t) / 0.005); out[a + i] += env * (Math.sin(TAU * 2000 * t) + 0.18 * Math.sin(TAU * 6000 * t)) * 0.7; } }
+  } else if (def[0] === "marimba") [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5].forEach((f, j) => strike(j * 0.14, f, [[1, 1], [3.93, 0.3], [9.2, 0.08]], 5.5, 0.7));
+  else {
+    for (let j = 0; j < 3; j++) { const a = Math.floor(j * 0.22 * sr), len = Math.floor(0.12 * sr); let ph = 0;
+      for (let i = 0; i < len && a + i < n; i++) { const t = i / sr, u = t / 0.12, f = 2600 + 1700 * u * u + 120 * Math.sin(TAU * 38 * t); ph += TAU * f / sr; out[a + i] += Math.sin(ph) * Math.sin(Math.PI * u) * 0.8; } }
+    const a = Math.floor(0.85 * sr), len = Math.floor(0.5 * sr); let ph = 0;
+    for (let i = 0; i < len && a + i < n; i++) { const t = i / sr, u = t / 0.5, f = 3400 - 600 * u + 400 * Math.sin(TAU * 22 * t); ph += TAU * f / sr; out[a + i] += Math.sin(ph) * Math.sin(Math.PI * u) * (0.5 + 0.5 * Math.sin(TAU * 22 * t)) * 0.6; }
+  }
+  let peak = 0; for (const v of out) peak = Math.max(peak, Math.abs(v)); if (peak > 0) for (let i = 0; i < n; i++) out[i] *= 0.6 / peak;
+  return out;
+}
 
 // ---------- typing ----------
 class Typing {
@@ -1438,10 +1719,14 @@ class Engine {
     const now = p.now, el = now - this.start, r = this.r, st = this.state;
     if (p.dragging) { this.queue = []; return ["carried", 0]; }
     if (st === "carried") return ["land", 0];
+    // A ringing alarm beats everything else; a running timer is held up (pets still play).
+    if (p.timer && p.timer.ringing) { this.queue = []; return ["alarm", 0]; }
     const d = ONESHOT[st];
     if (d && el < d && !(p.clicked && ["lookAround", "stretch", "yawn"].includes(st))) return [st, this.variant];
     if (d && this.queue.length) return this.queue.shift();
     if (p.clicked && now - this.lastHappy > 1) { this.lastHappy = now; this.queue = []; return ["happy", 0]; }
+    if (p.timer) { this.queue = []; return ["timer", 0]; }
+    if (st === "alarm") return ["happy", 0];
     if (s.paused) return ["idle", 0];
     const c = p.cursor, size = p.size, busy = ["dance", "popcorn", "walk"];
     if (c && st !== "sleep") {
@@ -1587,7 +1872,7 @@ function onDragMove(e) {
   st.lift = clamp((H - FLOOR + 8) - (my - st.dragOff[1]), 0, H - FLOOR - 104 * sc);
   const dt = Math.max((e.timeStamp - st.lastPT) / 1000, 1 / 240); st.dragV = st.dragV * 0.7 + ((mx - st.lastPX) / dt) * 0.3; st.lastPX = mx; st.lastPT = e.timeStamp;
 }
-stage.addEventListener("pointerup", () => { if (st.pending) st.clicked = true; st.pending = false; if (st.dragging) { st.dragging = false; st.dragV = 0; st.fallV = 0; } });
+stage.addEventListener("pointerup", () => { if (st.pending) { st.clicked = true; if (timer.phase === "ringing") stopTimer(); } st.pending = false; if (st.dragging) { st.dragging = false; st.dragV = 0; st.fallV = 0; } });
 stage.addEventListener("pointercancel", () => { st.pending = false; st.dragging = false; st.dragV = 0; });
 
 // ----- audio sources -----
@@ -1628,6 +1913,86 @@ micBtn.addEventListener("click", async () => {
     micNote.textContent = "The mic isn't available on this page. Open the downloaded Sprig file in Chrome to use it, or pick a song above.";
   }
 });
+
+// ----- timer -----
+const timer = new BuddyTimer(), wallNow = () => Date.now() / 1000;
+settings.clockStyle = store.get("clockStyle", "alarm"); settings.alarmSound = store.get("alarmSound", "chimes");
+let alarmSrc = null, previewSrc = null, ignoreAudioUntil = 0;
+const readout = document.getElementById("readout"), timerHint = document.getElementById("timerHint"), timerMsg = document.getElementById("timerMsg");
+const pauseBtn = document.getElementById("pauseBtn"), plusBtn = document.getElementById("plusBtn"), stopBtn = document.getElementById("stopBtn"), swBtn = document.getElementById("swBtn");
+const soundSel = document.getElementById("soundSel"), timerInput = document.getElementById("timerInput");
+const baseTitle = document.title;
+function playLoop(id, loop, gainFrom, gainTo, ramp) {
+  const a = audioCtx(), data = renderAlarm(id, a.sampleRate), buf = a.createBuffer(1, data.length, a.sampleRate);
+  buf.copyToChannel(data, 0);
+  const src = a.createBufferSource(), g = a.createGain(); src.buffer = buf; src.loop = loop;
+  g.gain.setValueAtTime(gainFrom, a.currentTime); if (ramp) g.gain.linearRampToValueAtTime(gainTo, a.currentTime + ramp);
+  src.connect(g); g.connect(a.destination); src.start(); return src;
+}
+function startAlarm() { stopAlarm(); try { alarmSrc = playLoop(settings.alarmSound, true, 0.35, 1, 12); } catch {} }   // starts gentle, gets insistent
+function stopAlarm() {
+  if (!alarmSrc) return;
+  try { alarmSrc.stop(); alarmSrc.disconnect(); } catch {}
+  alarmSrc = null; ignoreAudioUntil = performance.now() / 1000 + 1.5; setTimeout(() => analyzer.reset(), 1500);
+}
+function startCountdown(sec) { audioCtx(); stopAlarm(); timer.startCountdown(sec, wallNow()); timerMsg.hidden = true; refreshTimer(); }
+function stopTimer() { timer.stop(); stopAlarm(); refreshTimer(); }
+function refreshTimer() {
+  const ph = timer.phase, ringing = ph === "ringing";
+  readout.textContent = ringing ? "Time's up!" : timer.active ? timer.text(wallNow()) : "0:00";
+  readout.classList.toggle("ringing", ringing);
+  timerHint.textContent = ringing ? "Tap your companion (or Stop) to silence the alarm." : ph === "paused" ? "Paused." : timer.active && !timer.countdown ? "Stopwatch running." :
+    timer.active ? "They'll get bouncy near the end." : "They'll hold up the clock, get bouncy near the end, and ring when time's up.";
+  pauseBtn.hidden = !timer.active || ringing; pauseBtn.textContent = ph === "paused" ? "Resume" : "Pause";
+  plusBtn.hidden = !timer.countdown || !timer.active; plusBtn.textContent = ringing ? "Snooze 1 min" : "+1 min";
+  stopBtn.hidden = !timer.active; stopBtn.textContent = ringing ? "Stop alarm" : "Stop";
+  swBtn.textContent = timer.active && !timer.countdown ? "Restart stopwatch" : "Stopwatch";
+  const t = !timer.active ? baseTitle : ringing ? "⏰ Time's up! · " + baseTitle : timer.text(wallNow()) + " · " + baseTitle;
+  if (document.title !== t) document.title = t;
+}
+document.getElementById("presets").addEventListener("click", e => { const m = e.target.closest("button")?.dataset.min; if (m) startCountdown(Number(m) * 60); });
+document.getElementById("timerForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const sec = BuddyTimer.parse(timerInput.value);
+  if (sec == null || sec > 24 * 3600) { timerMsg.hidden = false; timerMsg.textContent = "Try something like 7, 7:30, 90s or 1h 20m (up to 24 hours)."; return; }
+  store.set("lastTimer", timerInput.value); startCountdown(sec);
+});
+timerInput.value = store.get("lastTimer", "");
+swBtn.addEventListener("click", () => { audioCtx(); stopAlarm(); timer.startStopwatch(wallNow()); refreshTimer(); });
+pauseBtn.addEventListener("click", () => { timer.togglePause(wallNow()); refreshTimer(); });
+stopBtn.addEventListener("click", stopTimer);
+plusBtn.addEventListener("click", () => {   // while ringing, a one-minute snooze
+  if (!timer.countdown) return;
+  const now = wallNow(), el = timer.elapsed(now), paused = timer.phase === "paused";
+  stopAlarm(); timer.startCountdown(timer.duration + 60, now - el); if (paused) timer.pause(now); refreshTimer();
+});
+(function clockPicker() {
+  const el = document.getElementById("clockPicker"), d = 2;
+  for (const [id, name] of CLOCK_STYLES) {
+    const b = document.createElement("button"); b.type = "button"; b.dataset.v = id;
+    const cv = document.createElement("canvas"); cv.width = 40 * d; cv.height = 36 * d; const c = cv.getContext("2d");
+    c.setTransform(d * 0.95, 0, 0, -d * 0.95, 20 * d, 19 * d);
+    drawClock(c, { style: id, text: "5:00", progress: 0.3, countdown: true, blinkOff: false, ringing: false, shake: 0 }, 0, 0, 1);
+    const l = document.createElement("span"); l.textContent = name;
+    b.append(cv, l); el.appendChild(b);
+    b.addEventListener("click", () => { settings.clockStyle = id; store.set("clockStyle", id); sync(); });
+  }
+  const sync = () => { for (const b of el.children) b.setAttribute("aria-pressed", String(b.dataset.v === settings.clockStyle)); };
+  sync();
+})();
+for (const [id, name] of ALARM_SOUNDS) { const o = document.createElement("option"); o.value = id; o.textContent = name; soundSel.appendChild(o); }
+soundSel.value = settings.alarmSound;
+const preview = () => { try { if (previewSrc) previewSrc.stop(); previewSrc = playLoop(settings.alarmSound, false, 0.8); } catch {} };
+soundSel.addEventListener("change", () => { settings.alarmSound = soundSel.value; store.set("alarmSound", settings.alarmSound); preview(); });
+document.getElementById("soundTest").addEventListener("click", preview);
+// Runs on a plain interval (not the animation frame) so the alarm still rings in a background tab.
+setInterval(() => {
+  const ev = timer.update(wallNow());
+  if (ev === "finished") startAlarm();
+  if (ev === "silenced") stopAlarm();
+  if (ev || timer.active) refreshTimer();
+}, 250);
+refreshTimer();
 
 // ----- notepad -----
 const notes = document.getElementById("notes");
@@ -1700,9 +2065,10 @@ function tick(now) {
     cursor = { x: st.mouse[0] - faceX, y: faceY - st.mouse[1], speed: st.mouseSpeed }; cursor.dist = Math.hypot(cursor.x, cursor.y);
   } else { st.lastMouse = null; st.mouseSpeed = 0; }
   const cdx = W / 2 - faceX, cdy = faceY - H * 0.35, cl = Math.hypot(cdx, cdy) || 1;
-  const audio = st.audioOn ? analyzer.scene : { kind: "silence", speech: 0, program: 0, excite: 0, bpm: 0 };
+  const hearing = st.audioOn && !alarmSrc && now >= ignoreAudioUntil;   // never mistake our own alarm for music
+  const audio = hearing ? analyzer.scene : { kind: "silence", speech: 0, program: 0, excite: 0, bpm: 0 };
   const p = { now, idle: now - st.lastInput, typing: typing.update(now, now - st.lastKey), cursor, audio, dragging: st.dragging,
-    clicked: st.clicked, size, roomL: st.x - size * 0.45, roomR: W - st.x - size * 0.45, center: { x: cdx / cl, y: cdy / cl } };
+    clicked: st.clicked, timer: timer.cue(wallNow(), settings.clockStyle), size, roomL: st.x - size * 0.45, roomR: W - st.x - size * 0.45, center: { x: cdx / cl, y: cdy / cl } };
   st.clicked = false;
   st.out = engine.update(p, settings);
   anim.play(st.out.state, st.out.variant);
@@ -1717,13 +2083,14 @@ function loop(ts) {
     if (!st.dragging && st.lift > 0) { st.fallV += 1800 * dt; st.lift = Math.max(0, st.lift - st.fallV * dt); if (st.lift === 0) { st.fallV = 0; } }
     if (o.state === "walk" && !st.dragging) st.x = clamp(st.x + o.walk * dt, charSize() * 0.4, W - charSize() * 0.4);
     const inp = { look: o.look, intensity: settings.intensity, excite: o.excite, dragV: st.dragV, bpm: o.bpm,
-      beatObs: o.anchor ? fract(o.anchor[0] + (now - o.anchor[1]) * o.bpm / 60) : null, beatConf: o.beatConf, energy: o.energy, music: o.music };
+      beatObs: o.anchor ? fract(o.anchor[0] + (now - o.anchor[1]) * o.bpm / 60) : null, beatConf: o.beatConf, energy: o.energy, music: o.music,
+      timer: timer.cue(wallNow(), settings.clockStyle) };
     const sc = charSize() / 104;
     anim.anchorFn = (k, p) => rig.anchor(k, st.disp || p);
     const pose = anim.update(dt, inp);
     const info = { state: anim.state, variant: anim.variant, elapsed: anim.time - anim.stateStart, dt,
       beat: { phase: anim.phase, bpm: anim.bpm, energy: inp.energy, music: inp.music }, look: o.look, intensity: settings.intensity,
-      dragV: st.dragV, excite: o.excite, roomL: (st.x / sc) - 10, roomR: ((W - st.x) / sc) - 10, anchorX: st.x / sc };
+      dragV: st.dragV, excite: o.excite, timer: inp.timer, roomL: (st.x / sc) - 10, roomR: ((W - st.x) / sc) - 10, anchorX: st.x / sc };
     const disp = rig.update(dt, pose, info); st.disp = disp;
     ctx2d.setTransform(1, 0, 0, 1, 0, 0); ctx2d.clearRect(0, 0, canvas.width, canvas.height);
     rig.draw(ctx2d, disp, anim.parts.list, st.x, groundY(), sc, dpr, info);
@@ -1739,17 +2106,18 @@ schedule();
 window.__gallery = function (id, cell = 170) {
   const def = CHARACTERS.find(c => c.id === id) || CHARACTERS[0];
   const shots = [["idle", 1.2], ["lookAround", 1.0], ["stretch", 1.4], ["yawn", 1.2], ["sit", 2.5, 0], ["sit", 2.5, 1], ["sleep", 4], ["dance", 2.3], ["dance", 6.1], ["dance", 9.9],
-    ["listen", 1.5], ["popcorn", 1.55], ["surprise", 0.35], ["curious", 1.2], ["happy", 0.45], ["walk", 0.9, 1], ["carried", 1.0], ["land", 0.12]];
+    ["listen", 1.5], ["popcorn", 1.55], ["surprise", 0.35], ["curious", 1.2], ["happy", 0.45], ["walk", 0.9, 1], ["carried", 1.0], ["land", 0.12], ["timer", 1.5], ["alarm", 1.0]];
   const cols = 6, rows = Math.ceil(shots.length / cols), cv = document.createElement("canvas"); cv.width = cols * cell; cv.height = rows * cell;
   const c = cv.getContext("2d"); c.fillStyle = "#f4efe6"; c.fillRect(0, 0, cv.width, cv.height);
   shots.forEach(([state, secs, variant = 0], i) => {
     const an = new Animator(), r = def.make(); let pose = an.update(1 / 60, { look: null, intensity: 1, excite: 0, dragV: 0, bpm: 122, beatObs: null, beatConf: 1, energy: 0.8, music: true });
     an.play(state, variant); const look = state === "curious" || state === "surprise" ? { x: 0.8, y: 0.2 } : state === "listen" || state === "popcorn" ? { x: -0.6, y: 0.3 } : null;
     let disp = pose;
+    const cue = state === "timer" || state === "alarm" ? { face: { style: ["alarm", "digital", "tomato", "hourglass"][i % 4], text: "4:32", progress: 0.3, countdown: true, blinkOff: false, ringing: state === "alarm", shake: 0 }, urgency: 0, hopPhase: null, hopRate: 0, ringing: state === "alarm" } : null;
     for (let t = 0; t < secs; t += 1 / 60) {
-      const inp = { look, intensity: 1, excite: 0, dragV: state === "carried" ? 300 * Math.sin(t * 3) : 0, bpm: 122, beatObs: null, beatConf: 1, energy: 0.8, music: true };
+      const inp = { timer: cue, look, intensity: 1, excite: 0, dragV: state === "carried" ? 300 * Math.sin(t * 3) : 0, bpm: 122, beatObs: null, beatConf: 1, energy: 0.8, music: true };
       an.anchorFn = (k, p) => r.anchor(k, disp); pose = an.update(1 / 60, inp);
-      disp = r.update(1 / 60, pose, { state, variant, elapsed: an.time - an.stateStart, dt: 1 / 60, beat: { phase: an.phase, bpm: an.bpm, energy: 0.8, music: true }, look, intensity: 1, dragV: inp.dragV, excite: 0, roomL: 70, roomR: 70, anchorX: 0 });
+      disp = r.update(1 / 60, pose, { state, variant, elapsed: an.time - an.stateStart, dt: 1 / 60, beat: { phase: an.phase, bpm: an.bpm, energy: 0.8, music: true }, look, intensity: 1, dragV: inp.dragV, excite: 0, timer: cue, roomL: 70, roomR: 70, anchorX: 0 });
     }
     const x = (i % cols) * cell, y = Math.floor(i / cols) * cell;
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.strokeStyle = "#ddd5c8"; c.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);

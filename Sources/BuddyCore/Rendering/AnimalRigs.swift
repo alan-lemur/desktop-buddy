@@ -73,7 +73,7 @@ public final class AlpacaRig: CharacterRig {
         }
         Kit.miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9)
         ctx.restoreGState()
-        if !back && p.prop == .popcorn && p.propAmount > 0.01 { Kit.bucket(ctx, alpha: p.propAmount, dx: 0, dy: 2, k: 0.9) }
+        if !back { Kit.held(ctx, p, bucket: (0, 2, 0.9), clock: (0, 27, 1.05)) }
         if lF { arm(-1, p.armLAngle, p.armLBend) }; if rF { arm(1, p.armRAngle, p.armRBend) }
         ctx.restoreGState(); ctx.restoreGState()
         Kit.particles(ctx, particles)
@@ -203,7 +203,7 @@ public final class LemurRig: CharacterRig {
         }
         Kit.miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9)
         ctx.restoreGState()
-        if !back && p.prop == .popcorn && p.propAmount > 0.01 { Kit.bucket(ctx, alpha: p.propAmount, dx: 0, dy: 0, k: 0.9) }
+        if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, 30, 1.1)) }
         if lF { arm(-1, p.armLAngle, p.armLBend) }; if rF { arm(1, p.armRAngle, p.armRBend) }
         ctx.restoreGState()
         if front { ctx.saveGState(); ctx.translateBy(x: 0, y: -9 * p.sit); drawTail(ctx, back: back); ctx.restoreGState() }
@@ -322,7 +322,7 @@ public final class SnowFoxRig: CharacterRig {
         }
         Kit.miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85)
         ctx.restoreGState()
-        if !back && p.prop == .popcorn && p.propAmount > 0.01 { Kit.bucket(ctx, alpha: p.propAmount, dx: 0, dy: 0, k: 0.9) }
+        if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, 29, 1.1)) }
         if lF { arm(-1, p.armLAngle, p.armLBend) }; if rF { arm(1, p.armRAngle, p.armRBend) }
         ctx.restoreGState()
         if curled { ctx.saveGState(); ctx.translateBy(x: 0, y: -9 * p.sit); drawTail(ctx); ctx.restoreGState() }

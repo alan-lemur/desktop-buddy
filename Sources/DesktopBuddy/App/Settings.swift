@@ -25,6 +25,7 @@ final class Settings {
             "visible": true, "paused": false, "music": true, "speech": true, "wander": true,
             "intensity": Intensity.normal.rawValue, "size": BuddySize.medium.rawValue,
             "explainedAudio": false, "character": CharacterID.sprig.rawValue,
+            "clockStyle": ClockStyle.alarm.rawValue, "alarmSound": AlarmSound.chimes.rawValue, "lastTimer": 300.0,
         ])
     }
 
@@ -46,6 +47,22 @@ final class Settings {
     var character: CharacterID {
         get { CharacterID(rawValue: d.string(forKey: "character") ?? "") ?? .sprig }
         set { d.set(newValue.rawValue, forKey: "character"); changed() }
+    }
+
+    var clockStyle: ClockStyle {
+        get { ClockStyle(rawValue: d.string(forKey: "clockStyle") ?? "") ?? .alarm }
+        set { d.set(newValue.rawValue, forKey: "clockStyle"); changed() }
+    }
+
+    var alarmSound: AlarmSound {
+        get { AlarmSound(rawValue: d.string(forKey: "alarmSound") ?? "") ?? .chimes }
+        set { d.set(newValue.rawValue, forKey: "alarmSound"); changed() }
+    }
+
+    /// The last custom countdown length, offered again next time.
+    var lastTimerSeconds: Double {
+        get { d.double(forKey: "lastTimer") }
+        set { d.set(newValue, forKey: "lastTimer") }
     }
 
     var size: BuddySize {

@@ -18,6 +18,8 @@ public enum BuddyState: String, CaseIterable, Sendable {
     case walk
     case carried
     case land
+    case timer      // holding up the clock while a timer / stopwatch runs
+    case alarm      // the countdown finished: jumping with a ringing clock
 
     /// Fixed duration for one-shot states; nil for states that loop until the
     /// behavior engine changes its mind. Shared by clips and the engine so both
@@ -51,6 +53,8 @@ public enum BuddyState: String, CaseIterable, Sendable {
         case .walk: return "strolling"
         case .carried: return "being carried"
         case .land: return "landing"
+        case .timer: return "keeping time"
+        case .alarm: return "ringing the alarm!"
         }
     }
 }

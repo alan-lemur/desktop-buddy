@@ -7,16 +7,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let settings: Settings
     private let audio: AudioListener
     private let buddy: BuddyController
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let timer: TimerController
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     var onShowPrivacy: (() -> Void)?
 
-    init(settings: Settings, audio: AudioListener, buddy: BuddyController) {
+    init(settings: Settings, audio: AudioListener, buddy: BuddyController, timer: TimerController) {
         self.settings = settings
         self.audio = audio
         self.buddy = buddy
+        self.timer = timer
         super.init()
         statusItem.button?.image = Self.makeIcon()
+        statusItem.button?.imagePosition = .imageLeading
+        statusItem.button?.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        timer.observe { [weak self] in self?.updateTitle() }
         statusItem.button?.toolTip = "Desktop Buddy"
         menu.delegate = self
         menu.autoenablesItems = false
@@ -24,6 +29,19 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) { rebuild() }
+
+    /// While a timer runs, the menu bar shows the time next to the icon.
+    private func updateTitle() {
+        guard let button = statusItem.button else { return }
+        let title: String
+        switch timer.timer.phase {
+        case .off: title = ""
+        case .ringing: title = " Time’s up!"
+        case .paused: title = " \(timer.displayText) ❚❚"
+        case .running: title = " " + timer.displayText
+        }
+        if button.title != title { button.title = title }
+    }
 
     private func rebuild() {
         menu.removeAllItems()
@@ -44,6 +62,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         companion.submenu = cm
         menu.addItem(companion)
+        menu.addItem(timerMenu())
+        if timer.isActive {
+            menu.addItem(item(timer.isRinging ? "Dismiss Alarm" : (timer.timer.isCountdown ? "Stop Timer" : "Stop Stopwatch"), #selector(stopTimer), key: "."))
+        }
         menu.addItem(item(settings.isPaused ? "Resume Reactions" : "Pause Reactions", #selector(togglePaused), key: "p"))
         menu.addItem(.separator())
 
@@ -79,6 +101,106 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(item("Bring Companion Back to This Screen", #selector(resetPosition)))
         menu.addItem(.separator())
         menu.addItem(item("Quit Desktop Buddy", #selector(quit), key: "q"))
+    }
+
+    private func timerMenu() -> NSMenuItem {
+        let t = timer.timer
+        let title: String
+        switch t.phase {
+        case .off: title = "Timer & Stopwatch"
+        case .ringing: title = "Timer — time’s up!"
+        case .paused: title = (t.isCountdown ? "Timer — " : "Stopwatch — ") + timer.displayText + " (paused)"
+        case .running: title = (t.isCountdown ? "Timer — " : "Stopwatch — ") + timer.displayText + (t.isCountdown ? " left" : "")
+        }
+        let root = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        if t.isActive {
+            if t.phase == .ringing {
+                m.addItem(item("Dismiss Alarm", #selector(stopTimer)))
+                m.addItem(item("Snooze 1 Minute", #selector(addMinute)))
+            } else {
+                m.addItem(item(t.phase == .paused ? "Resume" : "Pause", #selector(togglePauseTimer)))
+                if t.isCountdown { m.addItem(item("Add 1 Minute", #selector(addMinute))) }
+                m.addItem(item(t.isCountdown ? "Stop Timer" : "Stop Stopwatch", #selector(stopTimer)))
+            }
+            m.addItem(.separator())
+        }
+        let start = NSMenuItem(title: t.isActive ? "Start New Timer" : "Start Timer", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        for minutes in [1, 3, 5, 10, 15, 20, 25, 30, 45, 60] {
+            let it = item(minutes == 60 ? "1 hour" : "\(minutes) minute\(minutes == 1 ? "" : "s")", #selector(startPreset(_:)))
+            it.representedObject = Double(minutes * 60)
+            sm.addItem(it)
+        }
+        sm.addItem(.separator())
+        sm.addItem(item("Custom…", #selector(startCustom)))
+        start.submenu = sm
+        m.addItem(start)
+        m.addItem(item(t.isActive && !t.isCountdown ? "Restart Stopwatch" : "Start Stopwatch", #selector(startStopwatch)))
+        m.addItem(.separator())
+
+        let style = NSMenuItem(title: "Clock Style", action: nil, keyEquivalent: "")
+        let stm = NSMenu()
+        for c in ClockStyle.allCases {
+            let it = check(c.displayName, settings.clockStyle == c, #selector(setClockStyle(_:)))
+            it.representedObject = c.rawValue
+            stm.addItem(it)
+        }
+        style.submenu = stm
+        m.addItem(style)
+        let sound = NSMenuItem(title: "Alarm Sound", action: nil, keyEquivalent: "")
+        let som = NSMenu()
+        for a in AlarmSound.allCases {
+            let it = check(a.displayName, settings.alarmSound == a, #selector(setAlarmSound(_:)))
+            it.representedObject = a.rawValue
+            som.addItem(it)
+        }
+        sound.submenu = som
+        m.addItem(sound)
+        root.submenu = m
+        return root
+    }
+
+    @objc private func startPreset(_ sender: NSMenuItem) {
+        if let s = sender.representedObject as? Double { timer.startCountdown(s) }
+    }
+
+    @objc private func startCustom() {
+        let alert = NSAlert()
+        alert.messageText = "Custom Timer"
+        alert.informativeText = "How long? For example 7, 7:30, 1:15:00, 90s or 1h 20m."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 220, height: 24))
+        let last = settings.lastTimerSeconds
+        field.stringValue = BuddyTimer.format(last > 0 ? last : 300, roundUp: true)
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Start")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        while alert.runModal() == .alertFirstButtonReturn {
+            if let s = BuddyTimer.parseDuration(field.stringValue), s <= 24 * 3600 {
+                settings.lastTimerSeconds = s
+                timer.startCountdown(s)
+                return
+            }
+            alert.informativeText = "Sorry, I couldn’t read “\(field.stringValue)”. Try 7, 7:30, 1:15:00, 90s or 1h 20m (up to 24 hours)."
+        }
+    }
+
+    @objc private func startStopwatch() { timer.startStopwatch() }
+    @objc private func togglePauseTimer() { timer.togglePause() }
+    @objc private func addMinute() { timer.addMinute() }
+    @objc private func stopTimer() { timer.stop() }
+
+    @objc private func setClockStyle(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let v = ClockStyle(rawValue: raw) { settings.clockStyle = v }
+    }
+
+    @objc private func setAlarmSound(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let v = AlarmSound(rawValue: raw) {
+            settings.alarmSound = v
+            timer.previewSound(v)
+        }
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

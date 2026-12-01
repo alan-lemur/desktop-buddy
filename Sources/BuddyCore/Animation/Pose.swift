@@ -4,6 +4,7 @@ import Foundation
 public enum Prop: Int, Sendable {
     case none
     case popcorn
+    case clock
 }
 
 /// A complete, renderer-agnostic description of the character's body at one instant.
@@ -51,6 +52,8 @@ public struct Pose: Equatable, Sendable {
     public var sproutBend = 0.0     // added by the animator's spring
     public var prop: Prop = .none
     public var propAmount = 0.0     // 0...1 visibility of the prop
+    /// What the held clock shows (only drawn when `prop == .clock`).
+    public var clock = ClockFace()
 
     public init() {}
 
@@ -73,6 +76,11 @@ public struct Pose: Equatable, Sendable {
         m(legLLift, o.legLLift, 1); m(legRLift, o.legRLift, 1)
         m(sproutBend, o.sproutBend, 16); m(propAmount, o.propAmount, 20)
         if prop != o.prop { d = max(d, 20) }
+        if prop == .clock {
+            let a = clock, b = o.clock
+            if a.text != b.text || a.style != b.style || a.blinkOff != b.blinkOff || a.ringing != b.ringing { d = max(d, 20) }
+            m(a.progress, b.progress, 60); m(a.shake, b.shake, 25)
+        }
         return d
     }
 
@@ -119,6 +127,7 @@ public struct Pose: Equatable, Sendable {
             p.prop = a.prop
             p.propAmount = a.propAmount * (1 - t)
         }
+        p.clock = b.prop == .clock ? b.clock : a.clock
         return p
     }
 }
