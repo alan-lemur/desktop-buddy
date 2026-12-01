@@ -8,20 +8,23 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let audio: AudioListener
     private let buddy: BuddyController
     private let timer: TimerController
+    private let modes: ModeController
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     var onShowPrivacy: (() -> Void)?
 
-    init(settings: Settings, audio: AudioListener, buddy: BuddyController, timer: TimerController) {
+    init(settings: Settings, audio: AudioListener, buddy: BuddyController, timer: TimerController, modes: ModeController) {
         self.settings = settings
         self.audio = audio
         self.buddy = buddy
         self.timer = timer
+        self.modes = modes
         super.init()
         statusItem.button?.image = Self.makeIcon()
         statusItem.button?.imagePosition = .imageLeading
         statusItem.button?.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
         timer.observe { [weak self] in self?.updateTitle() }
+        modes.observe { [weak self] in self?.updateTitle() }
         statusItem.button?.toolTip = "Desktop Buddy"
         menu.delegate = self
         menu.autoenablesItems = false
@@ -33,9 +36,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     /// While a timer runs, the menu bar shows the time next to the icon.
     private func updateTitle() {
         guard let button = statusItem.button else { return }
-        let title: String
+        var title: String
         switch timer.timer.phase {
-        case .off: title = ""
+        case .off: title = modes.isLockedIn ? " 🔒 " + BuddyTimer.format(modes.lockedInRemaining, roundUp: true) : ""
         case .ringing: title = " Time’s up!"
         case .paused: title = " \(timer.displayText) ❚❚"
         case .running: title = " " + timer.displayText
@@ -63,6 +66,16 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         companion.submenu = cm
         menu.addItem(companion)
+        menu.addItem(modeMenu())
+        if modes.isLockedIn {
+            let left = Int(ceil(modes.lockedInRemaining / 60))
+            let li = NSMenuItem(title: "🔒 Locked In: \(left) min left", action: nil, keyEquivalent: ""); li.isEnabled = false
+            menu.addItem(li)
+            menu.addItem(item("End Locked In Early…", #selector(endLockedIn)))
+        } else {
+            menu.addItem(item("Lock In for 20 Minutes…", #selector(startLockedIn), key: "l"))
+        }
+        menu.addItem(.separator())
         menu.addItem(feedMenu())
         menu.addItem(timerMenu())
         if timer.isActive {
@@ -105,10 +118,96 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         menu.addItem(item("Quit Desktop Buddy", #selector(quit), key: "q"))
     }
 
+    /// Mode: follow the Mac's Focus, or pick one.
+    private func modeMenu() -> NSMenuItem {
+        let root = NSMenuItem(title: "Mode: \(modes.mode.displayName)", action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        let follow = check("Follow My Focus Mode", settings.followFocus, #selector(toggleFollowFocus))
+        m.addItem(follow)
+        if settings.followFocus {
+            let line: String
+            switch modes.focus.access {
+            case .denied, .unknown: line = "Needs Full Disk Access to see your Focus…"
+            case .granted: line = modes.focus.active.map { "\($0.name) Focus is on → \(BuddyMode.forFocus($0.id).displayName)" } ?? "No Focus on right now"
+            }
+            let info = item(line, #selector(explainFocus)); info.isEnabled = modes.focus.access != .granted
+            info.indentationLevel = 1
+            m.addItem(info)
+        }
+        m.addItem(.separator())
+        let header = NSMenuItem(title: settings.followFocus ? "When no Focus is on:" : "Mode:", action: nil, keyEquivalent: ""); header.isEnabled = false
+        m.addItem(header)
+        for mode in [BuddyMode.normal, .sleep, .headphones, .work, .reading] {
+            let it = check(mode.displayName, settings.manualMode == mode, #selector(setManualMode(_:)))
+            it.representedObject = mode.rawValue
+            it.indentationLevel = 1
+            m.addItem(it)
+        }
+        root.submenu = m
+        root.isEnabled = !modes.isLockedIn
+        return root
+    }
+
+    @objc private func toggleFollowFocus() {
+        settings.followFocus.toggle()
+        if settings.followFocus, modes.focus.access != .granted { explainFocus() }
+    }
+
+    @objc private func setManualMode(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String, let v = BuddyMode(rawValue: raw) { settings.manualMode = v }
+    }
+
+    @objc private func explainFocus() {
+        let alert = NSAlert()
+        alert.messageText = "Follow your Focus mode?"
+        alert.informativeText = """
+        Your companion can match what you're doing: sleeping when Sleep Focus is on, wearing headphones \
+        for Do Not Disturb, typing on a laptop for Work, and reading for Reading.
+
+        macOS keeps the current Focus in a private file, so Desktop Buddy needs Full Disk Access to see it. \
+        It reads only that one small file (which Focus is on, and its name). Nothing is saved or sent anywhere.
+
+        In System Settings › Privacy & Security › Full Disk Access, click +, choose Desktop Buddy, \
+        then quit and reopen it. (If you rebuild or update the app, you may need to switch it off and on again.)
+
+        Without it, just pick a mode from this menu.
+        """
+        alert.addButton(withTitle: "Open System Settings")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn,
+           let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(u)
+        }
+    }
+
+    @objc private func startLockedIn() {
+        let who = settings.character
+        let alert = NSAlert()
+        alert.messageText = "Lock in for 20 minutes?"
+        alert.informativeText = "\(who.displayName) will study quietly with a book and won't react to anything. You won't be able to click, drag or feed \(who.isPlural ? "them" : "them") until the 20 minutes are up. Good luck!"
+        alert.addButton(withTitle: "Lock In")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn { modes.startLockedIn() }
+    }
+
+    @objc private func endLockedIn() {
+        let left = Int(ceil(modes.lockedInRemaining / 60))
+        let alert = NSAlert()
+        alert.messageText = "End Locked In early?"
+        alert.informativeText = "You have \(left) minute\(left == 1 ? "" : "s") left. Stay focused, you've got this."
+        alert.addButton(withTitle: "Keep Going")
+        alert.addButton(withTitle: "End Session")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertSecondButtonReturn { modes.endLockedIn() }
+    }
+
     /// Snacks, grouped, with this companion's favourites starred.
     private func feedMenu() -> NSMenuItem {
         let who = settings.character
-        let root = NSMenuItem(title: buddy.isFull ? "Feed (too full right now)" : "Feed", action: nil, keyEquivalent: "")
+        let root = NSMenuItem(title: modes.isLockedIn ? "Feed (not while Locked In)" : buddy.isFull ? "Feed (too full right now)" : "Feed", action: nil, keyEquivalent: "")
+        root.isEnabled = !modes.isLockedIn
         let m = NSMenu()
         for g in FoodKind.Group.allCases {
             if g != .vegetables { m.addItem(.separator()) }

@@ -38,6 +38,7 @@ public final class FluffyBallsRig: CharacterRig {
     private var lastBeat = -1, danceMove = "", segIdx = -99, anchorPrev: Double?, bounds = (-120.0, 120.0)
     private var pending: [(Double, () -> Void)] = []
     private var lastHopPhase = 1.0
+    private var headphones = 0.0
     public private(set) var motion = 0.0
 
     public init() {
@@ -236,6 +237,13 @@ public final class FluffyBallsRig: CharacterRig {
                 if ph < lastHopPhase { for b in [B[0], B[2]] { hop(b, 110 + 170 * u + 40 * b.energy) } }
                 lastHopPhase = ph
             } else { lastHopPhase = 1 }
+        case .work, .study:
+            // Huddled round the laptop / book, eyes down; the one in the middle does the typing.
+            B[0].tx = -36; B[1].tx = 0; B[2].tx = 36
+            for (i, b) in B.enumerated() {
+                b.lookY = -0.65; b.lookX = clamp(-b.x / 30, -1, 1); b.happy = 0.3; b.mouth = 0
+                if st == .work, i == 1 { b.bob = 0.03 * max(0, sin(t * 23)) }
+            }
         case .eat:
             // Gather round the snack and take turns nibbling.
             let (_, fav, refuse) = EatClip.decode(info.variant), e = info.elapsed
@@ -445,17 +453,22 @@ public final class FluffyBallsRig: CharacterRig {
             Kit.stroke(ctx, m, ink, 1.3)
         } else { Kit.wMouth(ctx, fx, fy - 4.5, f, ink, 0.9) }
         Kit.miniSprout(ctx, 0, ry - 1, b.sprout.x, 0.78)
+        Props.headphones(ctx, halfWidth: rx + 1, cupY: 1, top: ry + 3, alpha: headphones, scale: 0.85)
     }
 
     public func draw(pose: Pose, particles: [Particle], in ctx: CGContext, origin: CGPoint, scale: CGFloat) {
         ctx.saveGState(); defer { ctx.restoreGState() }
         Kit.begin(ctx, origin, scale)
+        headphones = pose.headphones
         for b in balls {
             let air = min(max(b.y - b.r, 0) / 40, 0.7)
             Kit.fill(ctx, Kit.ellipse(b.x, 1.5, b.r * (1 - air * 0.5), 2.4), CGColor(gray: 0, alpha: 0.11 * (1 - air)))
         }
         for b in balls.sorted(by: { ($0.z != $1.z) ? $0.z > $1.z : $0.y < $1.y }) { drawBall(ctx, b) }
         if pose.prop == .popcorn && pose.propAmount > 0.01 { Kit.bucket(ctx, alpha: pose.propAmount, dx: 3, dy: -6, k: 0.75) }
+        // Work and study happen on the floor in front of them.
+        if pose.prop == .laptop { Props.laptop(ctx, at: Kit.pt(0, 14), scale: 1, alpha: pose.propAmount) }
+        if pose.prop == .book { Props.book(ctx, at: Kit.pt(0, 11), scale: 1, turn: pose.propPhase, alpha: pose.propAmount) }
         if pose.prop == .food {
             // The snack sits on the ground in front of them; they share it.
             FoodRenderer.draw(pose.food, in: ctx, at: Kit.pt(0, 10), scale: 0.9, alpha: pose.propAmount)

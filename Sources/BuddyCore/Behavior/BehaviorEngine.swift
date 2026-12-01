@@ -20,6 +20,8 @@ public struct Perception: Sendable {
     public var timer: TimerCue?             // a running timer / stopwatch / ringing alarm
     /// A snack was just given (and whether it's one of this companion's favourites).
     public var fed: (food: FoodKind, favorite: Bool)?
+    /// What you're up to (from your Focus, the menu, or a Locked In session).
+    public var mode = BuddyMode.normal
     public var characterSize = 160.0        // points
     public var roomLeft = 0.0               // points available for walking
     public var roomRight = 0.0
@@ -165,6 +167,9 @@ public final class BehaviorEngine {
         //     (one-shots and pets still play, the clock comes back right after).
         if let tm = p.timer, tm.ringing { queue.removeAll(); return (.alarm, 0) }
 
+        // Locked In: quietly studying, nothing else gets through.
+        if p.mode == .lockedIn { queue.removeAll(); return (.study, 0) }
+
         // 1c. A snack: always worth stopping for (it even wakes them up), unless they're full.
         if let f = p.fed {
             queue.removeAll()
@@ -181,8 +186,8 @@ public final class BehaviorEngine {
         }
         if state.oneShotDuration != nil, !queue.isEmpty { return queue.removeFirst() }
 
-        // 3. Being clicked ("petted").
-        if p.clicked, now - lastHappy > 1.0 {
+        // 3. Being clicked ("petted"). Sound asleep in Sleep mode, they don't wake up for it.
+        if p.clicked, now - lastHappy > 1.0, p.mode != .sleep {
             lastHappy = now
             queue.removeAll()
             return (.happy, 0)
@@ -191,13 +196,23 @@ public final class BehaviorEngine {
         if p.timer != nil { queue.removeAll(); return (.timer, 0) }
         if state == .alarm { return (.happy, 0) }   // dismissed: a happy little hop
 
+        // Modes that take over the whole day.
+        switch p.mode {
+        case .sleep: queue.removeAll(); return (.sleep, 1)
+        case .work: return (.work, 0)
+        case .reading: return (.study, 0)
+        default: break
+        }
+        let headphones = p.mode == .headphones
+        let calm = s.intensity < 0.8
+
         if s.paused { return (.idle, 0) }
 
         // 4. Cursor proximity: surprise, then curiosity.
-        if let c = p.cursor, state != .sleep {
+        if let c = p.cursor, state != .sleep, !headphones {
             let size = p.characterSize
             let busy: Set<BuddyState> = [.dance, .popcorn, .walk]
-            if c.distance < 0.42 * size, c.speed > 40, now - lastSurprise > 30, !busy.contains(state) {
+            if !calm, c.distance < 0.42 * size, c.speed > 40, now - lastSurprise > 30, !busy.contains(state) {
                 lastSurprise = now
                 curiousStart = now
                 return (.surprise, 0)
@@ -217,7 +232,7 @@ public final class BehaviorEngine {
                 }
             } else if enter {
                 cursorNearSince = cursorNearSince ?? now
-                let lingering = now - (cursorNearSince ?? now) > 1.2 || now - lastSurprise < 3
+                let lingering = now - (cursorNearSince ?? now) > (calm ? 2.5 : 1.2) || now - lastSurprise < 3
                 if lingering, !busy.contains(state), now > curiousCooldownUntil {
                     curiousStart = now
                     return (.curious, 0)
@@ -238,8 +253,8 @@ public final class BehaviorEngine {
 
         // 6. Audio.
         let a = p.audio
-        if s.musicReactions, a.kind == .music { return (.dance, 1) }
-        if s.speechReactions {
+        if s.musicReactions, a.kind == .music, !headphones { return (.dance, 1) }
+        if s.speechReactions, !headphones {
             if a.kind == .speech || a.speechConfidence > 0.45 { lastSpeechSeen = now }
             let recentSpeech = now - lastSpeechSeen < 4
             if a.programSeconds > s.longformAfter, a.kind != .silence || recentSpeech {
@@ -337,19 +352,20 @@ public final class BehaviorEngine {
         switch state {
         case .listen, .popcorn:
             return p.screenCenterDirection.normalized * 0.8
-        case .sleep, .stretch, .yawn, .lookAround, .carried, .land, .alarm, .eat:
+        case .sleep, .stretch, .yawn, .lookAround, .carried, .land, .alarm, .eat, .study:
             return nil
         case .curious, .surprise:
             return p.cursor.map { cursorDirection($0, size: p.characterSize) }
         default:
             break
         }
-        if s.paused { return nil }
-        if let c = p.cursor, c.distance < 4 * p.characterSize, now > ignoreCursorUntil {
+        if s.paused || p.mode != .normal && p.mode != .work { return p.mode == .headphones ? glance(p) : nil }
+        let calm = s.intensity < 0.8
+        if let c = p.cursor, c.distance < 4 * p.characterSize, now > ignoreCursorUntil, p.mode == .normal {
             if c.speed > 60 {
                 if now > attentionUntil {
-                    // A new movement nearby: notice it most of the time.
-                    if rng.chance(0.7) {
+                    // A new movement nearby: notice it most of the time (less often when calm).
+                    if rng.chance(calm ? 0.35 : 0.7) {
                         attentionStart = now
                     } else {
                         ignoreCursorUntil = now + 3
@@ -362,7 +378,7 @@ public final class BehaviorEngine {
                 ignoreCursorUntil = now + 12           // got bored of the cursor
                 attentionUntil = now
             }
-            if now < attentionUntil { return cursorDirection(c, size: p.characterSize) }
+            if now < attentionUntil { return cursorDirection(c, size: p.characterSize) * (calm ? 0.6 : 1) }
         }
         return glance(p)
     }

@@ -6,6 +6,8 @@ public enum Prop: Int, Sendable {
     case popcorn
     case clock
     case food
+    case laptop
+    case book
 }
 
 /// A complete, renderer-agnostic description of the character's body at one instant.
@@ -25,6 +27,7 @@ public struct Pose: Equatable, Sendable {
     public var turn = 0.0           // -1...1 face turned toward -x / +x (2.5D)
     public var spin = 0.0           // 0...1 full turn; 0 and 1 face the viewer
     public var sit = 0.0            // 0 standing ... 1 sitting
+    public var lie = 0.0            // 0 upright ... 1 lying down asleep, curled up the way that animal sleeps
 
     // Head / face
     public var headTilt = 0.0       // rotation of the face + sprout; + tilts toward +x
@@ -53,6 +56,8 @@ public struct Pose: Equatable, Sendable {
     public var sproutBend = 0.0     // added by the animator's spring
     public var prop: Prop = .none
     public var propAmount = 0.0     // 0...1 visibility of the prop
+    public var propPhase = 0.0      // prop-specific animation (a book's page turning)
+    public var headphones = 0.0     // 0...1 headphones on
     /// What the held clock shows (only drawn when `prop == .clock`).
     public var clock = ClockFace()
     /// The snack being eaten (only drawn when `prop == .food`).
@@ -78,6 +83,7 @@ public struct Pose: Equatable, Sendable {
         m(legLAngle, o.legLAngle, 13); m(legRAngle, o.legRAngle, 13)
         m(legLLift, o.legLLift, 1); m(legRLift, o.legRLift, 1)
         m(sproutBend, o.sproutBend, 16); m(propAmount, o.propAmount, 20)
+        m(lie, o.lie, 40); m(propPhase, o.propPhase, 20); m(headphones, o.headphones, 20)
         if prop != o.prop { d = max(d, 20) }
         if prop == .clock {
             let a = clock, b = o.clock
@@ -105,6 +111,9 @@ public struct Pose: Equatable, Sendable {
         // Spin is circular: blend along the shortest path.
         p.spin = a.spin + wrapHalf(b.spin - a.spin) * t
         p.sit = lerp(a.sit, b.sit, t)
+        p.lie = lerp(a.lie, b.lie, t)
+        p.propPhase = lerp(a.propPhase, b.propPhase, t)
+        p.headphones = lerp(a.headphones, b.headphones, t)
         p.headTilt = lerp(a.headTilt, b.headTilt, t)
         p.headNod = lerp(a.headNod, b.headNod, t)
         p.eyeOpen = lerp(a.eyeOpen, b.eyeOpen, t)

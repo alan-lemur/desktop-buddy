@@ -157,6 +157,17 @@ public struct SleepClip: AnimationClip {
         let t = ctx.globalTime
         let breathe = sin(t * tau / 4.2)
         var p = Pose()
+        if ctx.variant == 1 {
+            // Sleep Focus: lying down and curled up, the way animals really sleep.
+            p.lie = 1
+            p.stretch = 0.035 * breathe
+            p.headTilt = 0.05 * breathe
+            p.eyeOpen = 0
+            p.mouthOpen = 0.08 + 0.05 * breathe
+            p.mouthSmile = 0.2
+            p.armLAngle = -0.6; p.armRAngle = -0.6; p.armLBend = 0.6; p.armRBend = 0.6
+            return p
+        }
         p.sit = 1
         p.stretch = 0.03 * breathe - 0.02
         p.headNod = 0.55 + 0.05 * breathe
@@ -426,7 +437,9 @@ public struct CuriousClip: AnimationClip {
     public init() {}
     public func pose(_ ctx: AnimContext) -> Pose {
         let t = ctx.globalTime, k = ctx.intensity
-        let side = (ctx.lookTarget?.x ?? 1) >= 0 ? 1.0 : -1.0
+        // Turn toward the smoothed look direction: it swings over gradually when
+        // the cursor crosses sides instead of snapping.
+        let side = ctx.lookTarget == nil ? 1.0 : clamp(ctx.smoothLook.x * 3, -1, 1)
         var p = Pose()
         p.lean = 0.07 * side * k + smoothNoise(t * 0.3, seed: 81) * 0.02
         p.headTilt = 0.22 * side * (0.8 + 0.2 * sin(t * 1.3))
@@ -434,12 +447,9 @@ public struct CuriousClip: AnimationClip {
         p.eyeWide = 0.25
         p.mouthOpen = 0.12
         p.mouthSmile = 0.05
-        let poke = 1.0 + 0.15 * sin(t * 3)
-        if side > 0 {
-            p.armRAngle = poke; p.armRBend = 0.7
-        } else {
-            p.armLAngle = poke; p.armLBend = 0.7
-        }
+        let poke = 1.0 + 0.15 * sin(t * 3) * k
+        p.armRAngle = lerp(0.3, poke, max(0, side)); p.armRBend = lerp(0.2, 0.7, max(0, side))
+        p.armLAngle = lerp(0.3, poke, max(0, -side)); p.armLBend = lerp(0.2, 0.7, max(0, -side))
         return p
     }
     public func emissions(_ ctx: AnimContext, dt: Double) -> [ParticleSpawn] {
@@ -726,6 +736,60 @@ public struct EatClip: AnimationClip {
     }
 }
 
+// MARK: - Modes
+
+/// Work Focus: sitting with a laptop, typing in bursts, pausing to think now and then.
+public struct WorkClip: AnimationClip {
+    public let name = "work"
+    public var blendIn: Double { 0.8 }
+    public var lookWeight: Double { 0.15 }
+    public init() {}
+    public func pose(_ ctx: AnimContext) -> Pose {
+        let t = ctx.globalTime, k = ctx.intensity
+        var p = Pose()
+        p.sit = 1; p.prop = .laptop; p.propAmount = 1
+        // Typing comes in bursts; between them, a little think with a paw on the chin.
+        let think = smoothstep(ramp(smoothNoise(t * 0.18, seed: 101), 0.35, 0.6))
+        let type = 1 - think
+        let tapL = max(0, sin(t * 23)) * type, tapR = max(0, sin(t * 23 + 2.1)) * type
+        p.armLAngle = -0.55 + 0.1 * tapL; p.armLBend = 0.35
+        p.armRAngle = lerp(-0.55 + 0.1 * tapR, -1.9, think); p.armRBend = lerp(0.35, 0.6, think)
+        p.pupilY = lerp(-0.5, 0.45, think); p.pupilX = lerp(0.15 * sin(t * 0.7), 0.4, think)
+        p.headNod = lerp(0.14, -0.08, think) + 0.02 * tapL
+        p.headTilt = 0.1 * think + smoothNoise(t * 0.2, seed: 102) * 0.03
+        p.mouthSmile = lerp(0.3, 0.15, think); p.mouthOpen = 0.05 * think
+        p.lean = 0.04 * type + 0.01 * (tapL - tapR) * k
+        p.legLAngle = 0.12; p.legRAngle = 0.08
+        return p
+    }
+}
+
+/// Reading Focus and Locked In: nose in a book, eyes running along the lines,
+/// a page turn every so often. Calm: no fidgeting.
+public struct StudyClip: AnimationClip {
+    public let name = "study"
+    public var blendIn: Double { 0.9 }
+    public var lookWeight: Double { 0 }
+    static let page = 9.0
+    public init() {}
+    public func pose(_ ctx: AnimContext) -> Pose {
+        let t = ctx.globalTime
+        var p = Pose()
+        p.sit = 1; p.prop = .book; p.propAmount = 1
+        let c = t.truncatingRemainder(dividingBy: Self.page), turn = ramp(c, Self.page - 0.7, Self.page - 0.1)
+        p.propPhase = turn
+        // Eyes sweep along a line, then hop back to the start of the next one.
+        let line = fract(t / 2.3), sweep = line < 0.85 ? line / 0.85 : 1 - (line - 0.85) / 0.15
+        p.pupilX = lerp(-0.45, 0.45, sweep); p.pupilY = -0.45 - 0.1 * fract(t / 2.3 / 6)
+        p.headNod = 0.12; p.headTilt = 0.04 * sin(t * 0.3)
+        p.armLAngle = -0.5; p.armLBend = 0.3
+        p.armRAngle = -0.5 - 0.35 * arch(turn, 0, 1); p.armRBend = 0.3
+        p.mouthSmile = 0.25
+        p.legLAngle = 0.1; p.legRAngle = 0.05
+        return p
+    }
+}
+
 // MARK: - Library
 
 /// Maps behavior states to clips. Swap or extend entries here to change how a
@@ -751,6 +815,8 @@ public enum ClipLibrary {
         case .timer: return TimerClip()
         case .alarm: return AlarmClip()
         case .eat: return EatClip()
+        case .work: return WorkClip()
+        case .study: return StudyClip()
         }
     }
 }

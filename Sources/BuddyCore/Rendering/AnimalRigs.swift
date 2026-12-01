@@ -14,9 +14,10 @@ public final class AlpacaRig: CharacterRig {
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; var p = pose
+        p.sit = max(p.sit, pose.lie)     // asleep in "kush": legs folded underneath
         acc.feed(pose.rootX - pose.lean * 50, pose.rootY, dt)
         let dancing = info.state == .dance
-        var neckGoal = pose.stretch * 1.6 - pose.sit * 0.12 + (info.state == .stretch ? 0.3 : 0) + (info.state == .surprise ? 0.25 : 0)
+        var neckGoal = pose.stretch * 1.6 - pose.sit * 0.12 - pose.lie * 0.2 + (info.state == .stretch ? 0.3 : 0) + (info.state == .surprise ? 0.25 : 0)
         if dancing { neckGoal += 0.2 * info.intensity * (0.5 - 0.5 * cos(2 * .pi * info.beatPhase)) - 0.08 }
         neck.step(clamp(neckGoal, -0.25, 0.45), force: -acc.ay * 0.0016, dt: dt)
         neck.x = clamp(neck.x, -0.3, 0.55)
@@ -34,7 +35,7 @@ public final class AlpacaRig: CharacterRig {
         Kit.begin(ctx, origin, scale)
         Kit.shadow(ctx, p, 54)
         let back = Kit.rootFrame(ctx, p), ph = t * 7
-        for s in [-1.0, 1.0] {
+        for s in [-1.0, 1.0] where p.lie < 0.5 {
             let g = Kit.leg(s, p, hip: (10, 14), sitHip: (13, 7), spread: 19)
             Kit.softLimb(ctx, Kit.limb(g.hx, g.hy, g.hx, (g.hy + g.fy) / 2, g.fx, g.fy), 9.5, wool, ink)
             Kit.paint(ctx, Kit.ellipse(g.fx + s, g.fy - 0.5, 5.4, 3.4), hoof, ink, 1.4)
@@ -72,6 +73,7 @@ public final class AlpacaRig: CharacterRig {
             Kit.wMouth(ctx, fx, -6.5, f, ink, 0.9)
         }
         Kit.miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9)
+        Props.headphones(ctx, halfWidth: 20, cupY: 0, top: 22, alpha: p.headphones)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 2, 0.9), clock: (0, 27, 1.05), mouth: 37 + 9 * (1 + neck.x) + 14 - 6.5) }
         if lF { arm(-1, p.armLAngle, p.armLBend) }; if rF { arm(1, p.armRAngle, p.armRBend) }
@@ -108,6 +110,7 @@ public final class LemurRig: CharacterRig {
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; var p = pose; let st = info.state, k = info.intensity
+        p.sit = max(p.sit, pose.lie)
         p.rootY *= 1.25; p.headTilt *= 1.2; p.lean *= 1.1
         if st == .walk { p.rootY = abs(sin(.pi * info.elapsed * 1.8)) * 5 * k }
         if st == .carried {
@@ -203,6 +206,7 @@ public final class LemurRig: CharacterRig {
             Kit.wMouth(ctx, fx, -11, f, ink, 0.7)
         }
         Kit.miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9)
+        Props.headphones(ctx, halfWidth: 22.5, cupY: 0, top: 22, alpha: p.headphones)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, 30, 1.1), mouth: 66 - 11) }
         if lF { arm(-1, p.armLAngle, p.armLBend) }; if rF { arm(1, p.armRAngle, p.armRBend) }
@@ -237,6 +241,7 @@ public final class SnowFoxRig: CharacterRig {
 
     public func update(dt: Double, pose: Pose, info: RigInfo) -> Pose {
         t += dt; var p = pose; let st = info.state, k = info.intensity
+        p.sit = max(p.sit, pose.lie)
         p.rootY *= 0.65; p.stretch *= 0.7; p.headTilt = p.headTilt * 1.3 + sin(t * 0.9) * 0.03
         p.lean = p.lean * 1.15 + sin(t * 1.1) * 0.02 * k
         p.armLBend = lerp(p.armLBend, 0.55, 0.4); p.armRBend = lerp(p.armRBend, 0.55, 0.4)
@@ -323,6 +328,7 @@ public final class SnowFoxRig: CharacterRig {
             Kit.wMouth(ctx, fx, -7.6, f, ink, 0.7)
         }
         Kit.miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85)
+        Props.headphones(ctx, halfWidth: 21, cupY: 0, top: 19, alpha: p.headphones)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, 29, 1.1), mouth: 63 - 7.6) }
         if lF { arm(-1, p.armLAngle, p.armLBend) }; if rF { arm(1, p.armRAngle, p.armRBend) }

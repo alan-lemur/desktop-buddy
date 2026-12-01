@@ -25,6 +25,7 @@ final class Settings {
             "visible": true, "paused": false, "music": true, "speech": true, "wander": true,
             "intensity": Intensity.normal.rawValue, "size": BuddySize.medium.rawValue,
             "explainedAudio": false, "character": CharacterID.sprig.rawValue,
+            "followFocus": true, "manualMode": BuddyMode.normal.rawValue,
             "clockStyle": ClockStyle.alarm.rawValue, "alarmSound": AlarmSound.chimes.rawValue, "lastTimer": 300.0,
         ])
     }
@@ -47,6 +48,21 @@ final class Settings {
     var character: CharacterID {
         get { CharacterID(rawValue: d.string(forKey: "character") ?? "") ?? .sprig }
         set { d.set(newValue.rawValue, forKey: "character"); changed() }
+    }
+
+    /// Follow the Mac's Focus mode when it can be read.
+    var followFocus: Bool { get { d.bool(forKey: "followFocus") } set { d.set(newValue, forKey: "followFocus"); changed() } }
+
+    /// The mode picked in the menu (used when no Focus is on or it can't be read).
+    var manualMode: BuddyMode {
+        get { BuddyMode(rawValue: d.string(forKey: "manualMode") ?? "") ?? .normal }
+        set { d.set(newValue.rawValue, forKey: "manualMode"); changed() }
+    }
+
+    /// End of the current Locked In session. Saved, so quitting doesn't end it early.
+    var lockedInUntil: Date? {
+        get { d.object(forKey: "lockedInUntil") as? Date }
+        set { if let v = newValue { d.set(v, forKey: "lockedInUntil") } else { d.removeObject(forKey: "lockedInUntil") }; changed() }
     }
 
     var clockStyle: ClockStyle {

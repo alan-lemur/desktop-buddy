@@ -38,6 +38,8 @@ public struct AnimatorInputs: Sendable {
     public var beatEnergy = 0.6
     public var beatFromMusic = false
     public var timer: TimerCue?
+    /// Wearing headphones (Do Not Disturb): they bob to their own music.
+    public var headphones = false
     public init() {}
 }
 
@@ -82,6 +84,7 @@ public final class Animator {
     private var sproutVel = 0.0
     private var lastRootX = 0.0
     private var lastRootVX = 0.0
+    private var headphones = 0.0
 
     public init(seed: UInt64 = 7) {
         rng = SeededRandom(seed: seed)
@@ -125,6 +128,7 @@ public final class Animator {
         ctx.beat.energy = inputs.beatEnergy
         ctx.beat.fromMusic = inputs.beatFromMusic
         ctx.timer = inputs.timer
+        ctx.smoothLook = faceGaze
 
         root = collapse(root)
         var pose = evaluate(root, ctx: ctx)
@@ -136,6 +140,16 @@ public final class Animator {
         c.variant = active.variant
         for spawn in active.clip.emissions(c, dt: dt) {
             particles.spawn(spawn, pose: pose, at: anchorProvider?(spawn.anchor, pose))
+        }
+        // Headphones: fade them on and off; bob along and float the odd note while relaxing.
+        headphones = approach(headphones, inputs.headphones ? 1 : 0, rate: 5, dt: dt)
+        pose.headphones = headphones
+        let vibing: Set<BuddyState> = [.idle, .sit, .lookAround, .walk, .work]
+        if headphones > 0.5, vibing.contains(state) {
+            pose.headNod += 0.07 * inputs.intensity * (0.5 - 0.5 * cos(2 * .pi * time * 1.7))
+            if floor(time / 3.6) != floor((time - dt) / 3.6) {
+                particles.spawn(ParticleSpawn(.note, at: .head), pose: pose, at: anchorProvider?(.head, pose))
+            }
         }
         particles.update(dt: dt)
 
@@ -187,8 +201,11 @@ public final class Animator {
             saccade = rng.chance(0.35) ? .zero : Vec2(rng.range(-0.45, 0.45), rng.range(-0.25, 0.3))
         }
         let target = inputs.lookTarget ?? saccade
-        gaze = Vec2(approach(gaze.x, target.x, rate: 14, dt: dt), approach(gaze.y, target.y, rate: 14, dt: dt))
-        faceGaze = Vec2(approach(faceGaze.x, target.x, rate: 3, dt: dt), approach(faceGaze.y, target.y, rate: 3, dt: dt))
+        // Calmer settings follow the cursor more lazily (no sudden whips of the head).
+        let calm = 1 - ramp(inputs.intensity, 0.6, 1.0)
+        let eyeRate = 14 * (1 - 0.55 * calm), faceRate = 3 * (1 - 0.55 * calm)
+        gaze = Vec2(approach(gaze.x, target.x, rate: eyeRate, dt: dt), approach(gaze.y, target.y, rate: eyeRate, dt: dt))
+        faceGaze = Vec2(approach(faceGaze.x, target.x, rate: faceRate, dt: dt), approach(faceGaze.y, target.y, rate: faceRate, dt: dt))
         let w = clip.lookWeight
         p.pupilX = clamp(p.pupilX + gaze.x * w, -1, 1)
         p.pupilY = clamp(p.pupilY + gaze.y * w, -1, 1)

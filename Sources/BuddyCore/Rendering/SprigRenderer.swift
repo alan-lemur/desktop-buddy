@@ -64,6 +64,11 @@ public struct SprigRenderer: CharacterRenderer {
 
         ctx.saveGState()
         ctx.translateBy(x: pose.rootX, y: pose.rootY)
+        // Asleep in Sleep mode: tipped over onto his side, sprout drooping to the floor.
+        if pose.lie > 0.001 {
+            let L = clamp(pose.lie, 0, 1)
+            ctx.translateBy(x: 46.8 * L, y: 23.8 * L); ctx.rotate(by: 1.35 * L)
+        }
         let spinC = cos(2 * .pi * pose.spin)
         let facingBack = spinC < 0
         ctx.scaleBy(x: CGFloat(max(abs(spinC), 0.12)), y: 1)
@@ -92,9 +97,16 @@ public struct SprigRenderer: CharacterRenderer {
             drawFace(pose, ctx)
             if pose.prop == .popcorn, pose.propAmount > 0.01 { drawBucket(alpha: pose.propAmount, ctx) }
             if pose.prop == .clock { ClockRenderer.draw(pose.clock, in: ctx, at: CGPoint(x: 0, y: 29), scale: 1.3, alpha: pose.propAmount) }
+            if pose.prop == .book { Props.book(ctx, at: CGPoint(x: 0, y: 32), scale: 1.3, turn: pose.propPhase, alpha: pose.propAmount) }
+            if pose.headphones > 0.01 {
+                ctx.saveGState(); ctx.translateBy(x: pose.turn * 7, y: 58 - pose.headNod * 5); ctx.rotate(by: -pose.headTilt)
+                Props.headphones(ctx, halfWidth: 32, cupY: -2, top: 31, alpha: pose.headphones, scale: 1.25)
+                ctx.restoreGState()
+            }
         }
         if lFront { drawArm(side: -1, angle: pose.armLAngle, bend: pose.armLBend, front: true, ctx) }
         if rFront { drawArm(side: 1, angle: pose.armRAngle, bend: pose.armRBend, front: true, ctx) }
+        if !facingBack, pose.prop == .laptop { Props.laptop(ctx, at: CGPoint(x: 0, y: 21), scale: 1.3, alpha: pose.propAmount) }
         if !facingBack, pose.prop == .food {
             FoodRenderer.draw(pose.food, in: ctx, at: CGPoint(x: 0, y: lerp(27, 44, pose.food.lift)), scale: 1.25, alpha: pose.propAmount)
         }

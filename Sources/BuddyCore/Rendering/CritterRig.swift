@@ -34,6 +34,8 @@ public final class CritterRig: CharacterRig {
     private let accent: CGColor, hoof: CGColor, horn: CGColor, beakC: CGColor, snoutC: CGColor
     private var t = 0.0, acc = Accel(), ear = Spring(90, 5), trunk = Spring(60, 4), puff = Spring(160, 6), wag = 0.0, wagRate = 2.0
     private var tail: Chain?, headDX = 0.0, flap = 0.0, nextFlap = 4.0, state = BuddyState.idle
+    // Body geometry for the frame being drawn (changes while lying down).
+    private var curTorso = (0.0, 0.0), curTorsoX = 0.0, curTorsoY = 0.0
     public private(set) var motion = 0.0
 
     init(_ spec: CritterSpec) {
@@ -63,6 +65,8 @@ public final class CritterRig: CharacterRig {
             // Fish swim in the air: a gentle bob, lower while "sitting".
             p.rootY = p.rootY * 0.6 + (14 - 6 * p.sit) + 2.5 * sin(t * 2.1)
             p.lean += 0.05 * sin(t * 1.3)
+            // Asleep: settles on the floor, tipped onto its side.
+            p.rootY = lerp(p.rootY, -16, p.lie); p.lean = lerp(p.lean, 0.5, p.lie)
         }
         if s.birdy {
             // Bird head bobs: forward-back jerks while walking, little pecks when idle.
@@ -89,6 +93,10 @@ public final class CritterRig: CharacterRig {
         }
         if var c = tail {
             let w = sin(wag), sway = sin(t * 1.2) * 0.15, low = st == .sit || st == .sleep || st == .popcorn
+            if pose.lie > 0.5 && s.limbs != .wings {
+                // Curled up: the tail wraps around the front, along the floor.
+                c.setGoal(3.05, s.tail == .curl ? -0.35 : -0.12)
+            } else {
             switch s.tail {
             case .curl: c.setGoal(1.05 + 0.45 * w, 0.55)
             case .thin: low ? c.setGoal(-0.15, 0.32) : c.setGoal(0.35 + sway + 0.25 * w * (excited ? 1 : 0.3), 0.22)
@@ -96,6 +104,7 @@ public final class CritterRig: CharacterRig {
             case .ringed: low ? c.setGoal(-0.3, 0.38) : c.setGoal(-0.55 + sway + 0.3 * w * (excited ? 1 : 0.3), 0.3)
             case .tuft: c.setGoal(-1.2 + 0.35 * w * (excited ? 1 : 0.4), -0.08)
             default: break
+            }
             }
             c.step(dt, ax: acc.ax, ay: acc.ay * (s.floaty ? 0.3 : 1))
             tail = c
@@ -112,28 +121,47 @@ public final class CritterRig: CharacterRig {
         if s.floaty {
             let air = min(max(p.rootY, 0) / 40, 0.6)
             Kit.fill(ctx, Kit.ellipse(p.rootX, 1.5, s.torso.0 * 1.2 * (1 - air * 0.5), 2.4), CGColor(gray: 0, alpha: 0.1 * (1 - air)))
-        } else { Kit.shadow(ctx, p, s.torso.0 * 2.6) }
+        } else { Kit.shadow(ctx, p, s.torso.0 * 2.6 * (1 + 0.55 * p.lie)) }
+        // Lying down (Sleep): four-legged creatures curl up with the head resting on the
+        // floor at the front and the tail wrapped round; birds roost (fluffed up, head
+        // tucked low, feet hidden); the fish settles on the floor (see `update`).
+        let L = clamp(p.lie, 0, 1), roost = s.limbs == .wings, lying = L > 0.5
+        curTorso = (s.torso.0 * (1 + (roost ? 0.12 : 0.5) * L), s.torso.1 * (1 - (roost ? 0.1 : 0.33) * L))
+        curTorsoX = roost ? 0 : s.torso.0 * 0.25 * L
+        curTorsoY = lerp(s.torsoY, curTorso.1 + 1, s.torso.0 > 0 ? L : 0)
+        let headX = lerp(p.turn * 4 + headDX, roost ? -s.torso.0 * 0.15 : -(s.torso.0 * 1.15 + 2), s.torso.0 > 0 ? L : 0)
+        let headY = lerp(s.headY - p.headNod * 4, roost ? curTorsoY + curTorso.1 * 0.8 + s.headR.1 * 0.4 : s.headR.1 * 0.8 + 1, s.torso.0 > 0 ? L : 0)
         let back = Kit.rootFrame(ctx, p)
-        ctx.saveGState(); ctx.translateBy(x: 0, y: -9 * p.sit); drawTail(ctx, p); ctx.restoreGState()
-        drawLegs(ctx, p)
+        if !(lying && !roost) { ctx.saveGState(); ctx.translateBy(x: 0, y: -9 * p.sit); drawTail(ctx, p); ctx.restoreGState() }
+        if !lying { drawLegs(ctx, p) }
         Kit.bodyFrame(ctx, p)
         let (lF, rF) = Kit.armsInFront(p)
-        if !lF { drawArm(ctx, -1, p.armLAngle, p.armLBend) }; if !rF { drawArm(ctx, 1, p.armRAngle, p.armRBend) }
+        if !lying { if !lF { drawArm(ctx, -1, p.armLAngle, p.armLBend) }; if !rF { drawArm(ctx, 1, p.armRAngle, p.armRBend) } }
         drawTorso(ctx, p, back)
+        if lying && !roost {
+            // Tail wrapped in front, and two front paws tucked under the chin.
+            if s.tail != .fin { ctx.saveGState(); drawTail(ctx, p, wrapped: true); ctx.restoreGState() }
+            if s.limbs != .fins {
+                for dx in [-6.0, 3.0] {
+                    Kit.paint(ctx, Kit.ellipse(headX + dx + 4, 3.2, 5, 3.2), s.limbs == .hooves ? hoof : fur, ink, 1.3)
+                }
+            }
+        }
         ctx.saveGState()
-        ctx.translateBy(x: p.turn * 4 + headDX, y: s.headY - p.headNod * 4); ctx.rotate(by: -p.headTilt)
+        ctx.translateBy(x: headX, y: headY); ctx.rotate(by: -p.headTilt + (roost ? 0.12 : 0.28) * L)
         drawHead(ctx, p, back)
         ctx.restoreGState()
         if !back { Kit.held(ctx, p, bucket: (0, 0, 0.9), clock: (0, s.hold.y, s.hold.k), mouth: s.headY - 8) }
-        if lF { drawArm(ctx, -1, p.armLAngle, p.armLBend) }; if rF { drawArm(ctx, 1, p.armRAngle, p.armRBend) }
+        if !lying { if lF { drawArm(ctx, -1, p.armLAngle, p.armLBend) }; if rF { drawArm(ctx, 1, p.armRAngle, p.armRBend) } }
         if !back { Kit.heldFood(ctx, p, at: s.hold.y, mouth: s.headY - 8) }
         ctx.restoreGState()
         ctx.restoreGState()
         Kit.particles(ctx, particles)
     }
 
-    private func drawTail(_ ctx: CGContext, _ p: Pose) {
-        let ty = s.torsoY - s.torso.1 * 0.55, tx = s.torso.0 * 0.55
+    private func drawTail(_ ctx: CGContext, _ p: Pose, wrapped: Bool = false) {
+        // Wrapped (lying down): starts at the back end of the body, low down.
+        let ty = wrapped ? 5 : s.torsoY - s.torso.1 * 0.55, tx = wrapped ? curTorsoX + curTorso.0 * 0.85 : s.torso.0 * 0.55
         switch s.tail {
         case .none: break
         case .curl, .thin:
@@ -242,8 +270,9 @@ public final class CritterRig: CharacterRig {
     }
 
     private func drawTorso(_ ctx: CGContext, _ p: Pose, _ back: Bool) {
-        let (rx, ry) = s.torso, y = s.torsoY
+        let (rx, ry) = curTorso, y = curTorsoY
         guard rx > 0 else { return }
+        ctx.saveGState(); ctx.translateBy(x: curTorsoX, y: 0); defer { ctx.restoreGState() }
         let fluffy = s.extras.contains(.wool) || s.extras.contains(.shaggy)
         let body = fluffy ? Kit.fluff(0, y, rx, ry, 18, 1.4, t * 3, 0.15) : Kit.ellipse(0, y, rx, ry)
         Kit.paint(ctx, body, fur, ink)
@@ -413,6 +442,7 @@ public final class CritterRig: CharacterRig {
             }
         }
         Kit.miniSprout(ctx, 0, ry - 0.5 + (s.extras.contains(.wool) ? 3 : 0), p.sproutBend + p.headTilt * 0.4, 0.85)
+        Props.headphones(ctx, halfWidth: rx + 1, cupY: 0, top: ry + 5, alpha: p.headphones)
     }
 
     private func pointyEars(_ ctx: CGContext, _ rx: Double, _ ry: Double, _ e: Double, tuft: Bool) {

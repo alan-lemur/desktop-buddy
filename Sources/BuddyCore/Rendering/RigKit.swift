@@ -206,13 +206,17 @@ enum Kit {
         switch p.prop {
         case .popcorn: bucket(ctx, alpha: p.propAmount, dx: b.0, dy: b.1, k: b.2)
         case .clock: ClockRenderer.draw(p.clock, in: ctx, at: pt(c.0, c.1), scale: c.2, alpha: p.propAmount)
-        case .food, .none: break    // snacks are drawn after the front arms (see `heldFood`)
+        case .book: Props.book(ctx, at: pt(c.0, c.1 + 2), scale: c.2 * 0.95, turn: p.propPhase, alpha: p.propAmount)
+        case .food, .laptop, .none: break    // drawn after the front arms (see `heldFood`)
         }
     }
 
     /// Snacks go in front of the paws, so they read as held up to the mouth.
+    /// The laptop goes in front too: paws disappear behind the lid onto the keyboard.
     static func heldFood(_ ctx: CGContext, _ p: Pose, at y: Double, mouth: Double) {
-        guard p.prop == .food, p.propAmount > 0.01 else { return }
+        guard p.propAmount > 0.01 else { return }
+        if p.prop == .laptop { Props.laptop(ctx, at: pt(0, 21), scale: 1.05, alpha: p.propAmount) }
+        guard p.prop == .food else { return }
         FoodRenderer.draw(p.food, in: ctx, at: pt(0, lerp(y - 2, mouth - 5, p.food.lift)), scale: 1.1, alpha: p.propAmount)
     }
 

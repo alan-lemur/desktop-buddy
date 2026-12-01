@@ -11,6 +11,9 @@ quietly reacts to what you're doing, and never asks for your attention.
 - Drag him anywhere. Click him and he's happy. Otherwise, clicks pass straight through to your apps.
 - Feed him snacks: carrots and other vegetables, fruit, and nuts. He catches them, eats them in
   three bites, and pats his tummy. Every companion has favourites, and gets full if you overdo it.
+- He matches what you're doing on your Mac: curled up asleep in Sleep Focus, headphones on for
+  Do Not Disturb, typing on a laptop in Work Focus, reading in Reading Focus. There's also a
+  20-minute **Locked In** study mode where he reads quietly and can't be interacted with.
 - Start a timer or stopwatch and he holds up the clock. Near the end of a countdown he starts hopping
   on the seconds, faster and higher as zero gets close; when time's up the clock rings and he jumps
   around with it until you click him.
@@ -60,6 +63,33 @@ and personalities:
 Everyone does everything: dancing on the beat, popcorn, sleeping, the timer, being carried.
 
 Design reference and per-character review sheets live in [`Assets/`](Assets/README.md).
+
+## Modes and Focus
+
+Your companion matches what you're up to (menu bar **Mode ▸ …**, or the web version's Mode card):
+
+| Mode | What they do | Mac Focus that turns it on |
+| --- | --- | --- |
+| **Sleeping** | Lie down properly asleep, the way that animal sleeps: dogs, cats and the rest curl up with the head on the floor and the tail wrapped round, the alpaca folds its legs under, birds roost fluffed up, the fish settles on the floor, Sprig tips over onto his side. A click doesn't wake them. | Sleep |
+| **Headphones** | Headphones on, bobbing to their own music. They ignore the cursor and the Mac's audio. | Do Not Disturb (and any other Focus without its own look: Personal, Gaming, Fitness, custom ones) |
+| **Working** | Sit with a little laptop, typing in bursts and pausing to think. | Work |
+| **Reading** | Nose in a book, turning the pages. | Reading |
+| **Normal** | Their usual self. | No Focus on |
+
+**Following your Focus (Mac):** macOS keeps the current Focus in a private file, so this needs
+**Full Disk Access** (System Settings › Privacy & Security › Full Disk Access › + › Desktop Buddy,
+then reopen it). Desktop Buddy reads only that one small file: which Focus is on, and its name.
+Without the permission, pick a mode from the menu instead. **Mode ▸ Follow My Focus Mode** turns it
+on or off. Notes: ad-hoc signed builds may need the permission switched off and on after an update,
+and a Focus started by a schedule may not be detected (one you turn on yourself is).
+
+**Locked In (for studying):** **Lock In for 20 Minutes…** (⌘L) starts a session: your companion reads
+quietly and can't be clicked, dragged or fed until it's over. The time left shows in the menu bar.
+Quitting doesn't end it early; there's an **End Locked In Early…** option with a "you've got this"
+confirmation.
+
+**Calm activity level:** on **Calm**, they're never startled, take longer to get curious, look at
+the cursor less often, and turn toward it slowly and smoothly instead of snapping.
 
 ## Feeding
 
@@ -133,6 +163,7 @@ B=.build/release/DesktopBuddy
 $B --render-gallery out.png          # contact sheet of every animation state
 $B --render-sequence dance frames/   # PNG frames of one state over 3 s
 $B --render-icon icon.png 512        # app icon artwork
+$B --render-modes out.png dog cat    # companions in each mode (sleeping, headphones, work, reading)
 $B --render-food out.png            # every snack, and companions mid-snack
 $B --render-cast out.png dog cat     # companions (rows) across several states
 $B --render-timer out.png            # every character with each clock style, hopping and ringing
@@ -156,6 +187,8 @@ defaults delete app.desktopbuddy.DesktopBuddy debugLog            # turn it off 
 | Sprig is … | Shows what he's currently doing |
 | Show / Hide Companion | Hides the character and stops all sensing |
 | Companion | Sprig, Alpaca, Fluffy Balls, Lemur, Snow Fox, and 18 more creatures |
+| Mode | Follow My Focus Mode, or pick Normal / Sleeping / Headphones / Working / Reading |
+| Lock In for 20 Minutes… | A study session: they read quietly and can't be interacted with (⌘L) |
 | Feed | Give a snack (vegetables, fruit, nuts, or Surprise Snack ⌘F); ★ marks favourites |
 | Timer & Stopwatch | Start a countdown (presets or Custom…) or stopwatch; pause, +1 minute, stop; Clock Style; Alarm Sound |
 | Stop Timer / Dismiss Alarm | Shown while a timer runs (⌘.) |

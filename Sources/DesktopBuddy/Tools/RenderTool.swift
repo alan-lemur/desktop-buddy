@@ -20,6 +20,10 @@ enum RenderTool {
             return castSheet(to: args[i + 1], ids: ids.isEmpty ? CharacterID.allCases : ids)
         }
         if let i = args.firstIndex(of: "--render-food"), i + 1 < args.count { return foodSheet(to: args[i + 1]) }
+        if let i = args.firstIndex(of: "--render-modes"), i + 1 < args.count {
+            let ids = args.dropFirst(i + 2).compactMap { CharacterID(rawValue: $0) }
+            return modeSheet(to: args[i + 1], ids: ids.isEmpty ? CharacterID.allCases : ids)
+        }
         if let i = args.firstIndex(of: "--render-timer"), i + 1 < args.count {
             return timerSheet(to: args[i + 1])
         }
@@ -32,9 +36,10 @@ enum RenderTool {
 
     /// Simulate the animator and a character rig for `seconds` in `state`.
     static func simulate(_ state: BuddyState, seconds: Double, variant: Int = 0, rig: CharacterRig = SprigRig(),
-                         timer: ((Double) -> TimerCue?)? = nil) -> (Pose, [Particle]) {
+                         timer: ((Double) -> TimerCue?)? = nil, headphones: Bool = false) -> (Pose, [Particle]) {
         let anim = Animator(seed: 3)
         var inputs = AnimatorInputs()
+        inputs.headphones = headphones
         inputs.targetBPM = 122
         inputs.beatEnergy = 0.8
         inputs.beatFromMusic = true
@@ -205,6 +210,32 @@ enum RenderTool {
                 let (pose, particles) = simulate(.eat, seconds: tm.1, variant: v, rig: rig)
                 rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 22), scale: 0.95)
                 label(c == 0 ? "\(id.displayName) + \(food.displayName)" : tm.0, ox, oy)
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        return write(ctx, to: path) ? 0 : 1
+    }
+
+    /// Companions (rows) in each mode: Sleep Focus (lying down), Do Not Disturb (headphones),
+    /// Work (laptop), Reading / Locked In (book).
+    static func modeSheet(to path: String, ids: [CharacterID]) -> Int32 {
+        let modes: [(String, BuddyState, Int, Double, Bool)] = [("sleep mode", .sleep, 1, 4, false), ("headphones", .idle, 0, 2.2, true),
+                                                               ("work", .work, 0, 2.4, false), ("locked in", .study, 0, 2.0, false), ("page turn", .study, 0, 8.6, false)]
+        let cell = 170, cols = modes.count, rows = ids.count
+        let ctx = makeContext(cell * cols, cell * rows)
+        ctx.setFillColor(CGColor(srgbRed: 0.93, green: 0.94, blue: 0.96, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: cell * cols, height: cell * rows))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for (r, id) in ids.enumerated() {
+            for (c, m) in modes.enumerated() {
+                let ox = CGFloat(c * cell), oy = CGFloat((rows - 1 - r) * cell)
+                ctx.setStrokeColor(CGColor(gray: 0.8, alpha: 1)); ctx.stroke(CGRect(x: ox, y: oy, width: CGFloat(cell), height: CGFloat(cell)))
+                let rig = CharacterCatalog.make(id)
+                let (pose, particles) = simulate(m.1, seconds: m.3, variant: m.2, rig: rig, headphones: m.4)
+                rig.draw(pose: pose, particles: particles, in: ctx, origin: CGPoint(x: ox + CGFloat(cell) / 2, y: oy + 22), scale: 0.95)
+                ((c == 0 ? "\(id.displayName) · \(m.0)" : m.0) as NSString).draw(at: NSPoint(x: ox + 6, y: oy + 4),
+                    withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: NSColor.darkGray])
             }
         }
         NSGraphicsContext.restoreGraphicsState()

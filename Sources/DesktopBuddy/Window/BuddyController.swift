@@ -15,6 +15,8 @@ final class BuddyController: NSObject, CharacterViewDelegate {
     private let settings: Settings
     private let audio: AudioListener
     private let timer: TimerController
+    private let modes: ModeController
+    private var loggedMode: BuddyMode?
     private let panel: BuddyPanel
     private let view: CharacterView
     private let animator = Animator(seed: UInt64.random(in: 1...UInt64.max))
@@ -47,10 +49,11 @@ final class BuddyController: NSObject, CharacterViewDelegate {
     private var loggedState: BuddyState?
     private var lastRenderTime: CFTimeInterval = 0
 
-    init(settings: Settings, audio: AudioListener, timer: TimerController) {
+    init(settings: Settings, audio: AudioListener, timer: TimerController, modes: ModeController) {
         self.settings = settings
         self.audio = audio
         self.timer = timer
+        self.modes = modes
         let size = Self.windowSize(for: settings.size.points)
         panel = BuddyPanel(size: size)
         view = CharacterView(frame: NSRect(origin: .zero, size: size))
@@ -175,6 +178,9 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         p.clicked = pendingClick
         pendingClick = false
         p.timer = timer.cue()
+        p.mode = modes.mode
+        if debugLog, p.mode != loggedMode { loggedMode = p.mode; DebugLog.write("mode=\(p.mode.rawValue) from \(modes.source)") }
+        if p.mode == .lockedIn { pendingFood = nil; p.clicked = false }
         if let f = pendingFood { p.fed = (f, settings.character.favoriteFoods.contains(f)); pendingFood = nil }
 
         output = engine.update(p, settings.behavior)
@@ -204,7 +210,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         // 30 fps is plenty for cartoon motion and halves the work; skipping identical
         // frames (see `step`) brings calm states well below that.
         case .dance, .carried, .walk, .surprise, .happy, .alarm, .eat: return 30
-        case .sleep: return 15
+        case .sleep, .study: return 15
         default: return 24
         }
     }
@@ -227,6 +233,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
         inputs.beatEnergy = output.beatEnergy
         inputs.beatFromMusic = output.beatFromMusic
         inputs.timer = timer.cue()
+        inputs.headphones = modes.mode == .headphones
 
         framesFired += 1
         let rig = self.rig
@@ -270,7 +277,8 @@ final class BuddyController: NSObject, CharacterViewDelegate {
             let local = view.convert(panel.convertPoint(fromScreen: mouse), from: nil)
             onCharacter = view.isOnCharacter(local)
         }
-        let ignore = !(onCharacter || view.isDragging)
+        // Locked In: the character can't be clicked, dragged or fed until the session ends.
+        let ignore = modes.isLockedIn || !(onCharacter || view.isDragging)
         if panel.ignoresMouseEvents != ignore { panel.ignoresMouseEvents = ignore }
     }
 
@@ -293,6 +301,7 @@ final class BuddyController: NSObject, CharacterViewDelegate {
 
     /// Give the companion a snack (from the menu bar).
     func feed(_ food: FoodKind) {
+        guard !modes.isLockedIn else { return }
         if !settings.isVisible { settings.isVisible = true }
         pendingFood = food
         tick()

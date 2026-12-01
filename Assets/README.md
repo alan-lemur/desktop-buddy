@@ -32,3 +32,6 @@ sleeping, with popcorn, holding the timer and being carried):
 
 `Food/sheet.png` shows all twelve snacks and several companions through a snack (catch, bites,
 chewing, tummy pat, and a "too full" refusal): `.build/release/DesktopBuddy --render-food Assets/Food/sheet.png`.
+
+`Modes/modes-*.png` show every companion in each mode (lying-down sleep, headphones, work, reading
+and a page turn): `.build/release/DesktopBuddy --render-modes Assets/Modes/modes-1.png sprig alpaca`.

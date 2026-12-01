@@ -7,13 +7,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let audio = AudioListener()
     private var buddy: BuddyController!
     private var timer: TimerController!
+    private var modes: ModeController!
     private var menu: StatusMenuController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         timer = TimerController(settings: settings)
         timer.onRingingChanged = { [weak self] ringing in self?.audio.setIgnoring(ringing) }
-        buddy = BuddyController(settings: settings, audio: audio, timer: timer)
-        menu = StatusMenuController(settings: settings, audio: audio, buddy: buddy, timer: timer)
+        modes = ModeController(settings: settings)
+        buddy = BuddyController(settings: settings, audio: audio, timer: timer, modes: modes)
+        menu = StatusMenuController(settings: settings, audio: audio, buddy: buddy, timer: timer, modes: modes)
         menu.onShowPrivacy = { [weak self] in self?.showPrivacy(firstRun: false) }
 
         var lastSize = settings.size

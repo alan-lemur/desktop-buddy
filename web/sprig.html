@@ -83,6 +83,10 @@ textarea {
 .field:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .picker.clocks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .picker.foods { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.picker.modes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.picker.modes .ico { font-size: 20px; line-height: 1.2; }
+.readout.small { font-size: 22px; }
+.locked .picker button, .locked #feedCard button { opacity: 0.45; pointer-events: none; }
 .picker.foods canvas { width: 30px; height: 30px; }
 .picker.foods button { position: relative; font-size: 10px; padding: 5px 1px; }
 .picker.foods .fav { position: absolute; top: 2px; right: 4px; font-size: 11px; color: var(--accent); }
@@ -107,7 +111,20 @@ textarea {
       <div class="picker" id="picker"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="modeCard">
+      <h2>Mode</h2>
+      <p class="hint" id="modeHint">What are you up to? Your companion will match it.</p>
+      <div class="picker modes" id="modePicker" role="group" aria-label="Mode">
+        <button data-mode="normal"><span class="ico">🌱</span><span>Normal</span></button>
+        <button data-mode="sleep"><span class="ico">💤</span><span>Sleep</span></button>
+        <button data-mode="headphones"><span class="ico">🎧</span><span>Headphones</span></button>
+        <button data-mode="work"><span class="ico">💻</span><span>Work</span></button>
+        <button data-mode="reading"><span class="ico">📖</span><span>Reading</span></button>
+      </div>
+      <div class="row"><button class="primary" id="lockBtn">🔒 Lock in for 20 min</button><span class="readout small" id="lockLeft" hidden></span></div>
+    </div>
+
+    <div class="card" id="feedCard">
       <h2>Feed</h2>
       <p class="hint" id="feedHint">Tap a snack to give it to your companion.</p>
       <div class="picker foods" id="foodPicker" role="group" aria-label="Snacks"></div>
@@ -218,7 +235,7 @@ const hump = (t, a, b) => (t > a && t < b) ? Math.sin(Math.PI * (t - a) / (b - a
 const POSE = { rootX: 0, rootY: 0, lean: 0, stretch: 0, turn: 0, spin: 0, sit: 0, headTilt: 0, headNod: 0,
   eyeOpen: 1, eyeHappy: 0, eyeWide: 0, pupilX: 0, pupilY: 0, mouthOpen: 0, mouthSmile: 0.35, blush: 0,
   armLAngle: 0.3, armLBend: 0.2, armRAngle: 0.3, armRBend: 0.2, legLAngle: 0, legRAngle: 0, legLLift: 0, legRLift: 0,
-  sproutBend: 0, prop: 0, propAmount: 0, clock: null, food: null };
+  sproutBend: 0, prop: 0, propAmount: 0, clock: null, food: null, lie: 0, propPhase: 0, headphones: 0 };
 const NUMKEYS = Object.keys(POSE).filter(k => k !== "prop" && k !== "spin" && k !== "clock" && k !== "food");
 const P = () => ({ ...POSE });
 function blendPose(a, b, t) {
@@ -316,7 +333,12 @@ const CLIPS = {
       p.headTilt = -0.1 + noise(t * 0.1, 36) * 0.05; p.legLAngle = 0.2; p.legRAngle = -0.15 + 0.2 * Math.sin(t * 1.5) * k; }
     return p; } },
   sleep: { blend: 1.6, look: 0, blinks: false, pose(c) {
-    const t = c.g, br = Math.sin(t * TAU / 4.2), p = P(); p.sit = 1; p.stretch = 0.03 * br - 0.02; p.headNod = 0.55 + 0.05 * br;
+    const t = c.g, br = Math.sin(t * TAU / 4.2), p = P();
+    if (c.variant === 1) {   // Sleep mode: lying down, curled up the way animals sleep
+      p.lie = 1; p.stretch = 0.035 * br; p.headTilt = 0.05 * br; p.eyeOpen = 0; p.mouthOpen = 0.08 + 0.05 * br; p.mouthSmile = 0.2;
+      p.armLAngle = p.armRAngle = -0.6; p.armLBend = p.armRBend = 0.6; return p;
+    }
+    p.sit = 1; p.stretch = 0.03 * br - 0.02; p.headNod = 0.55 + 0.05 * br;
     p.headTilt = Math.tanh(noise(t * 0.02, 41) * 4) * 0.22 + noise(t * 0.3, 42) * 0.02; p.lean = p.headTilt * 0.25;
     p.eyeOpen = 0; p.mouthOpen = 0.12 + 0.06 * br; p.mouthSmile = 0.1; p.armLAngle = p.armRAngle = 0.4; p.armLBend = p.armRBend = 0.1;
     p.legLAngle = 0.25; p.legRAngle = 0.2; return p; },
@@ -362,10 +384,12 @@ const CLIPS = {
     p.legLAngle = p.legRAngle = 0.25 * hop; return p; },
     emit: (c, dt) => crossed(0.12, c, dt) ? [["bang", "head"]] : [] },
   curious: { blend: 0.5, look: 1, blinks: true, pose(c) {
-    const t = c.g, k = c.k, side = (c.look ? c.look.x : 1) >= 0 ? 1 : -1, p = P();
+    // Turns toward the smoothed look direction, so it swings over gradually instead of flipping.
+    const t = c.g, k = c.k, side = c.look ? clamp(c.smoothLook.x * 3, -1, 1) : 1, p = P();
     p.lean = 0.07 * side * k + noise(t * 0.3, 81) * 0.02; p.headTilt = 0.22 * side * (0.8 + 0.2 * Math.sin(t * 1.3)); p.turn = 0.35 * side;
-    p.eyeWide = 0.25; p.mouthOpen = 0.12; p.mouthSmile = 0.05; const poke = 1 + 0.15 * Math.sin(t * 3);
-    if (side > 0) { p.armRAngle = poke; p.armRBend = 0.7; } else { p.armLAngle = poke; p.armLBend = 0.7; } return p; },
+    p.eyeWide = 0.25; p.mouthOpen = 0.12; p.mouthSmile = 0.05; const poke = 1 + 0.15 * Math.sin(t * 3) * k;
+    p.armRAngle = lerp(0.3, poke, Math.max(0, side)); p.armRBend = lerp(0.2, 0.7, Math.max(0, side));
+    p.armLAngle = lerp(0.3, poke, Math.max(0, -side)); p.armLBend = lerp(0.2, 0.7, Math.max(0, -side)); return p; },
     emit: (c, dt) => crossed(0.25, c, dt) ? [["question", "head"]] : [] },
   happy: { dur: 1.8, blend: 0.25, look: 0.3, blinks: false, pose(c) {
     const t = c.t, k = c.k, joy = keys([[0, 0], [0.3, 1], [1.5, 1], [1.8, 0.3]], t), hops = hump(t, 0.05, 0.45) + 0.8 * hump(t, 0.55, 0.95), p = P();
@@ -454,10 +478,28 @@ CLIPS.eat = { dur: 4.4, blend: 0.2, look: 0, blinks: true, pose(c) {
     if (fav && (crossed(1.2, c, dt) || crossed(3.5, c, dt) || crossed(3.8, c, dt))) out.push(["heart", "head"]);
     if (!fav && crossed(3.5, c, dt)) out.push(["sparkle", "head"]);
     return out; } };
+// Work: sitting with a laptop, typing in bursts, pausing to think (mirrors WorkClip).
+CLIPS.work = { blend: 0.8, look: 0.15, blinks: true, pose(c) {
+  const t = c.g, k = c.k, p = P(); p.sit = 1; p.prop = 4; p.propAmount = 1;
+  const think = smooth(ramp(noise(t * 0.18, 101), 0.35, 0.6)), type = 1 - think;
+  const tapL = Math.max(0, Math.sin(t * 23)) * type, tapR = Math.max(0, Math.sin(t * 23 + 2.1)) * type;
+  p.armLAngle = -0.55 + 0.1 * tapL; p.armLBend = 0.35; p.armRAngle = lerp(-0.55 + 0.1 * tapR, -1.9, think); p.armRBend = lerp(0.35, 0.6, think);
+  p.pupilY = lerp(-0.5, 0.45, think); p.pupilX = lerp(0.15 * Math.sin(t * 0.7), 0.4, think);
+  p.headNod = lerp(0.14, -0.08, think) + 0.02 * tapL; p.headTilt = 0.1 * think + noise(t * 0.2, 102) * 0.03;
+  p.mouthSmile = lerp(0.3, 0.15, think); p.mouthOpen = 0.05 * think; p.lean = 0.04 * type + 0.01 * (tapL - tapR) * k;
+  p.legLAngle = 0.12; p.legRAngle = 0.08; return p; } };
+// Reading / Locked In: nose in a book, eyes along the lines, a page turn now and then (mirrors StudyClip).
+CLIPS.study = { blend: 0.9, look: 0, blinks: true, pose(c) {
+  const t = c.g, p = P(); p.sit = 1; p.prop = 5; p.propAmount = 1;
+  const cy = t % 9, turn = ramp(cy, 8.3, 8.9); p.propPhase = turn;
+  const line = fract(t / 2.3), sweep = line < 0.85 ? line / 0.85 : 1 - (line - 0.85) / 0.15;
+  p.pupilX = lerp(-0.45, 0.45, sweep); p.pupilY = -0.45 - 0.1 * fract(t / 2.3 / 6); p.headNod = 0.12; p.headTilt = 0.04 * Math.sin(t * 0.3);
+  p.armLAngle = -0.5; p.armLBend = 0.3; p.armRAngle = -0.5 - 0.35 * hump(turn, 0, 1); p.armRBend = 0.3; p.mouthSmile = 0.25;
+  p.legLAngle = 0.1; p.legRAngle = 0.05; return p; } };
 const CAPTION = { idle: "hanging out", lookAround: "looking around", stretch: "stretching", yawn: "yawning", sit: "sitting",
   sleep: "napping", dance: "dancing", listen: "listening", popcorn: "watching with popcorn", surprise: "startled",
   curious: "curious", happy: "happy", walk: "strolling", carried: "being carried", land: "landing",
-  timer: "keeping time", alarm: "ringing the alarm!", eat: "having a snack" };
+  timer: "keeping time", alarm: "ringing the alarm!", eat: "having a snack", work: "working", study: "studying" };
 
 // ---------- particles ----------
 class Particles {
@@ -512,13 +554,19 @@ class Animator {
     this.bpm = approach(this.bpm, inp.bpm, 0.4 + 2 * inp.beatConf, dt);
     if (inp.beatObs != null) this.phase += wrapHalf(inp.beatObs - fract(this.phase)) * Math.min(1, 2.5 * inp.beatConf * dt);
     this.phase += dt * this.bpm / 60;
-    const c = { g: this.time, k: inp.intensity, look: inp.look, excite: inp.excite, dragV: inp.dragV, timer: inp.timer || null,
+    const c = { g: this.time, k: inp.intensity, look: inp.look, excite: inp.excite, dragV: inp.dragV, timer: inp.timer || null, smoothLook: { x: this.fx, y: this.fy },
       beat: { phase: this.phase, bpm: this.bpm, energy: inp.energy, music: inp.music } };
     this.root = this.collapse(this.root);
     const p = this.evalNode(this.root, { ...c });
     const a = this.active(this.root);
     const ec = { ...c, t: this.time - a.start, variant: a.variant };
     if (a.clip.emit) for (const s of a.clip.emit(ec, dt)) this.parts.spawn(s, p, this.anchorFn ? this.anchorFn(s[1], p) : null);
+    // Headphones: fade on and off; bob along and float the odd note while relaxing.
+    this.hp = approach(this.hp || 0, inp.headphones ? 1 : 0, 5, dt); p.headphones = this.hp;
+    if (this.hp > 0.5 && ["idle", "sit", "lookAround", "walk", "work"].includes(this.state)) {
+      p.headNod += 0.07 * inp.intensity * (0.5 - 0.5 * Math.cos(TAU * this.time * 1.7));
+      if (Math.floor(this.time / 3.6) !== Math.floor((this.time - dt) / 3.6)) this.parts.spawn(["note", "head"], p, this.anchorFn ? this.anchorFn("head", p) : null);
+    }
     this.parts.update(dt);
     this.overlays(p, a.clip, inp, dt);
     this.last = p; return p;
@@ -528,8 +576,10 @@ class Animator {
     p.stretch += 0.012 * Math.sin(this.time * TAU / 3.8);
     if (this.time >= this.nextSacc) { this.nextSacc = this.time + r.range(1.2, 4); this.sacc = r.chance(0.35) ? { x: 0, y: 0 } : { x: r.range(-0.45, 0.45), y: r.range(-0.25, 0.3) }; }
     const tg = inp.look || this.sacc;
-    this.gx = approach(this.gx, tg.x, 14, dt); this.gy = approach(this.gy, tg.y, 14, dt);
-    this.fx = approach(this.fx, tg.x, 3, dt); this.fy = approach(this.fy, tg.y, 3, dt);
+    // Calmer settings follow the cursor more lazily (no sudden whips of the head).
+    const calm = 1 - ramp(inp.intensity, 0.6, 1), er = 14 * (1 - 0.55 * calm), fr = 3 * (1 - 0.55 * calm);
+    this.gx = approach(this.gx, tg.x, er, dt); this.gy = approach(this.gy, tg.y, er, dt);
+    this.fx = approach(this.fx, tg.x, fr, dt); this.fy = approach(this.fy, tg.y, fr, dt);
     const w = clip.look;
     p.pupilX = clamp(p.pupilX + this.gx * w, -1, 1); p.pupilY = clamp(p.pupilY + this.gy * w, -1, 1);
     p.turn = clamp(p.turn + this.fx * 0.35 * w, -1, 1); p.headTilt += this.fx * 0.05 * w; p.headNod -= this.fy * 0.12 * w;
@@ -567,6 +617,7 @@ function drawSprig(ctx, pose, parts, ox, oy, scale, dpr) {
   const air = Math.min(Math.max(pose.rootY, 0) / 30, 0.5), sw = 46 * (1 - air) * (1 + 0.15 * pose.sit);
   ctx.fillStyle = `rgba(0,0,0,${0.13 * (1 - air)})`; ell(ctx, pose.rootX, 1.5, sw / 2, 2.5); ctx.fill();
   ctx.save(); ctx.translate(pose.rootX, pose.rootY);
+  if (pose.lie > 0.001) { const L = clamp(pose.lie, 0, 1); ctx.translate(46.8 * L, 23.8 * L); ctx.rotate(1.35 * L); }   // asleep on his side
   const spinC = Math.cos(TAU * pose.spin), back = spinC < 0; ctx.scale(Math.max(Math.abs(spinC), 0.12), 1);
   // legs
   for (const s of [-1, 1]) {
@@ -590,10 +641,11 @@ function drawSprig(ctx, pose, parts, ox, oy, scale, dpr) {
   if (!back) { ctx.fillStyle = C.belly; ell(ctx, pose.turn * 6, 27, 19, 14); ctx.fill(); }
   else { ctx.fillStyle = C.shadeB; ell(ctx, 0, 24.5, 3, 2.5); ctx.fill(); }
   ctx.restore(); ctx.strokeStyle = C.line; ctx.lineWidth = LW; ctx.stroke(BODY);
-  if (!back) { face(ctx, pose); held(ctx, pose, 0, 0, 1, 0, 29, 1.3); }
+  if (!back) { face(ctx, pose); held(ctx, pose, 0, 0, 1, 0, 29, 1.3);
+    if (pose.headphones > 0.01) { ctx.save(); ctx.translate(pose.turn * 7, 58 - pose.headNod * 5); ctx.rotate(-pose.headTilt); drawHeadphones(ctx, 32, -2, 31, pose.headphones, 1.25); ctx.restore(); } }
   if (lF) arm(ctx, -1, pose.armLAngle, pose.armLBend, true);
   if (rF) arm(ctx, 1, pose.armRAngle, pose.armRBend, true);
-  if (!back) heldFood(ctx, pose, 29, 49, 1.25);
+  if (!back) heldFood(ctx, pose, 29, 49, 1.25, 1.3);
   ctx.restore(); ctx.restore();
   for (const p of parts) particle(ctx, p);
 }
@@ -855,11 +907,11 @@ const AL = { wool: "#f6e6cf", woolShade: "rgba(214,184,148,0.45)", muzzle: "#fff
 class AlpacaRig {
   constructor() { this.t = 0; this.acc = new Accel(); this.neck = new Spring(70, 7); this.headX = new Spring(55, 5); this.wool = new Spring(150, 4.5); this.ear = new Spring(90, 5); this.jig = 0; }
   update(dt, pose, info) {
-    this.t += dt; const p = { ...pose };
+    this.t += dt; const p = { ...pose }; p.sit = Math.max(p.sit, pose.lie);   // asleep in "kush", legs folded under
     const a = this.acc.feed(pose.rootX - pose.lean * 50, pose.rootY, dt);
     const dancing = info.state === "dance", beat = info.beat.phase;
     // Elastic neck: reaches up between beats, compresses on the beat; overshoots after hops.
-    let neckGoal = pose.stretch * 1.6 - pose.sit * 0.12 + (info.state === "stretch" ? 0.3 : 0) + (info.state === "surprise" ? 0.25 : 0);
+    let neckGoal = pose.stretch * 1.6 - pose.sit * 0.12 - pose.lie * 0.2 + (info.state === "stretch" ? 0.3 : 0) + (info.state === "surprise" ? 0.25 : 0);
     if (dancing) neckGoal += 0.2 * info.intensity * (0.5 - 0.5 * Math.cos(TAU * beat)) - 0.08;
     this.neck.step(clamp(neckGoal, -0.25, 0.45), -a.ay * 0.0016, dt);
     this.neck.x = clamp(this.neck.x, -0.3, 0.55);
@@ -873,7 +925,7 @@ class AlpacaRig {
   draw(ctx, p, parts, ox, oy, scale, dpr) {
     ctx.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * ox, dpr * oy); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.globalAlpha = 1;
     shadow(ctx, p, 54); const back = rootFrame(ctx, p), ph = this.t * 7, ink = AL.ink;
-    for (const s of [-1, 1]) {
+    if (p.lie < 0.5) for (const s of [-1, 1]) {
       const g = legPts(s, p, [10, 14], [13, 7], 19), lp = limbPath(g.hx, g.hy, g.hx, (g.hy + g.fy) / 2, g.fx, g.fy);
       softLimb(ctx, lp, 9.5, AL.wool, ink); ell(ctx, g.fx + s, g.fy - 0.5, 5.4, 3.4); ctx.fillStyle = AL.hoof; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 1.4; ctx.stroke();
     }
@@ -905,7 +957,7 @@ class AlpacaRig {
       for (const s of [-1, 1]) dotEye(ctx, fx + s * 7.4, 1.5, p, 5.2, 6.4, AL.wool, ink);
       wMouth(ctx, fx, -6.5, p, ink, 0.9);
     }
-    miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9);
+    miniSprout(ctx, 0, 19, p.sproutBend + p.headTilt * 0.4, 0.9); drawHeadphones(ctx, 20, 0, 22, p.headphones);
     ctx.restore();
     if (!back) held(ctx, p, 0, 2, 0.9, 0, 27, 1.05);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
@@ -924,7 +976,7 @@ const LM = { fur: "#b8b3b6", furDark: "#8e888c", belly: "#efe8dd", mask: "#f6f2e
 class LemurRig {
   constructor() { this.t = 0; this.acc = new Accel(); this.tail = new Chain(11, 5.2, 115, 7.5); this.ear = new Spring(80, 5); this.scratch = 0; this.nextFidget = 6; this.hop = 0; this.front = false; this.spinPrev = 0; }
   update(dt, pose, info) {
-    this.t += dt; const p = { ...pose }, st = info.state, k = info.intensity, t = this.t;
+    this.t += dt; const p = { ...pose }, st = info.state, k = info.intensity, t = this.t; p.sit = Math.max(p.sit, pose.lie);
     // Energetic personality: bigger hops and tilts.
     p.rootY *= 1.25; p.headTilt *= 1.2; p.lean *= 1.1;
     if (st === "walk") p.rootY = Math.abs(Math.sin(Math.PI * info.elapsed * 1.8)) * 5 * k;  // bounding hop-walk
@@ -999,7 +1051,7 @@ class LemurRig {
       blushes(ctx, 14, -9, p, 2.6);
       wMouth(ctx, fx, -11, p, ink, 0.7);
     }
-    miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9);
+    miniSprout(ctx, 0, 18, p.sproutBend + p.headTilt * 0.4, 0.9); drawHeadphones(ctx, 22.5, 0, 22, p.headphones);
     ctx.restore();
     if (!back) held(ctx, p, 0, 0, 0.9, 0, 30, 1.1);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
@@ -1019,7 +1071,7 @@ const FX = { fur: "#fbfcff", shade: "#dfe5f6", tailShade: "#d3dcf3", inner: "#c9
 class FoxRig {
   constructor() { this.t = 0; this.acc = new Accel(); this.tail = new Chain(7, 6.4, 95, 7); this.ear = new Spring(110, 6); this.curl = 0; this.spinPrev = 0; }
   update(dt, pose, info) {
-    this.t += dt; const p = { ...pose }, st = info.state, t = this.t, k = info.intensity;
+    this.t += dt; const p = { ...pose }, st = info.state, t = this.t, k = info.intensity; p.sit = Math.max(p.sit, pose.lie);
     // Graceful, reserved: smaller hops, softer squash, flowing sway, rounder arms.
     p.rootY *= 0.65; p.stretch *= 0.7; p.headTilt = p.headTilt * 1.3 + Math.sin(t * 0.9) * 0.03;
     p.lean = p.lean * 1.15 + Math.sin(t * 1.1) * 0.02 * k;
@@ -1085,7 +1137,7 @@ class FoxRig {
       ctx.fillStyle = "#2d2a35"; ell(ctx, fx, -5.2, 1.8, 1.3); ctx.fill();
       wMouth(ctx, fx, -7.6, p, ink, 0.7);
     }
-    miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85);
+    miniSprout(ctx, 0, 16, p.sproutBend + p.headTilt * 0.4, 0.85); drawHeadphones(ctx, 21, 0, 19, p.headphones);
     ctx.restore();
     if (!back) held(ctx, p, 0, 0, 0.9, 0, 29, 1.1);
     if (lF) arm(-1, p.armLAngle, p.armLBend); if (rF) arm(1, p.armRAngle, p.armRBend);
@@ -1246,6 +1298,9 @@ class BallsRig {
       else this.lastHop = 1;
       return;
     }
+    if (st === "work" || st === "study") {   // huddled round the laptop / book on the floor
+      B[0].tx = -36; B[1].tx = 0; B[2].tx = 36; B.forEach(b => { b.lookY = -0.65; b.lookX = clamp(-b.x / 30, -1, 1); b.happy = 0.3; b.mouth = 0; }); return;
+    }
     if (st === "eat") {
       const { fav, refuse } = eatDecode(info.variant), e = info.elapsed;
       B[0].tx = -34; B[1].tx = 0; B[2].tx = 34;
@@ -1373,16 +1428,19 @@ class BallsRig {
     if (b.mischief > 0.9 && b.mouth < 0.08 && b.happy < 0.6) {   // Bun's sly half-smile
       ctx.strokeStyle = BALL_INK; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(fx - 3, fy - 4.5); ctx.quadraticCurveTo(fx + 0.5, fy - 6.4, fx + 3.6, fy - 3.4); ctx.stroke();
     } else wMouth(ctx, fx, fy - 4.5, f, BALL_INK, 0.9);
-    miniSprout(ctx, 0, ry - 1, b.sprout.x, 0.78);
+    miniSprout(ctx, 0, ry - 1, b.sprout.x, 0.78); drawHeadphones(ctx, rx + 1, 1, ry + 3, this.hp || 0, 0.85);
     ctx.restore();
   }
   draw(ctx, pose, parts, ox, oy, scale, dpr) {
     ctx.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * ox, dpr * oy); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.globalAlpha = 1;
     for (const b of this.balls) { const air = Math.min(Math.max(b.y - b.r, 0) / 40, 0.7); ctx.fillStyle = `rgba(0,0,0,${0.11 * (1 - air)})`; ell(ctx, b.x, 1.5, b.r * (1 - air * 0.5), 2.4); ctx.fill(); }
+    this.hp = pose.headphones;
     const order = [...this.balls].sort((a, b) => (b.z - a.z) || (a.y - b.y));
     for (const b of order) this.drawBall(ctx, b);
     if (pose.prop === 1 && pose.propAmount > 0.01) bucketAt(ctx, pose.propAmount, 3, -6, 0.75);
     if (pose.prop === 3 && pose.food) drawFood(ctx, pose.food, 0, 10, 0.9, pose.propAmount);   // shared on the ground
+    if (pose.prop === 4) drawLaptop(ctx, 0, 14, 1, pose.propAmount);
+    if (pose.prop === 5) drawBook(ctx, 0, 11, 1, pose.propPhase, pose.propAmount);
     if (pose.prop === 2 && pose.clock) { const c = this.clockAt(); drawClock(ctx, pose.clock, c.x, c.y, 0.95, pose.propAmount); }
     for (const q of parts) particle(ctx, q);
   }
@@ -1449,7 +1507,8 @@ class CritterRig {
     this.t += dt; const s = this.s, p = { ...pose }, st = info.state, t = this.t;
     p.rootY *= s.hop; p.lean *= s.sway; p.headTilt *= 0.8 + 0.2 * s.sway;
     if (s.sleepyEyes && st !== "surprise" && st !== "alarm") p.eyeOpen *= 0.82;
-    if (s.floaty && st !== "carried") { p.rootY = p.rootY * 0.6 + (14 - 6 * p.sit) + 2.5 * Math.sin(t * 2.1); p.lean += 0.05 * Math.sin(t * 1.3); }
+    if (s.floaty && st !== "carried") { p.rootY = p.rootY * 0.6 + (14 - 6 * p.sit) + 2.5 * Math.sin(t * 2.1); p.lean += 0.05 * Math.sin(t * 1.3);
+      p.rootY = lerp(p.rootY, -16, p.lie); p.lean = lerp(p.lean, 0.5, p.lie); }   // asleep: settles on the floor, tipped onto its side
     if (s.birdy) {
       const target = st === "walk" ? (fract(info.elapsed * 1.8) < 0.5 ? 2.5 : -1.5) : st === "idle" ? Math.max(0, Math.sin(t * 0.7)) * 1.2 : 0;
       this.headDX = approach(this.headDX, target * ((info.look ? info.look.x : 1) >= 0 ? 1 : -1), 18, dt);
@@ -1465,7 +1524,8 @@ class CritterRig {
     const c = this.tail;
     if (c) {
       const w = Math.sin(this.wag), sway = Math.sin(t * 1.2) * 0.15, low = st === "sit" || st === "sleep" || st === "popcorn";
-      if (s.tail === "curl") c.setGoal(1.05 + 0.45 * w, 0.55);
+      if (pose.lie > 0.5 && s.limbs !== "wings") c.setGoal(3.05, s.tail === "curl" ? -0.35 : -0.12);   // wrapped round the front
+      else if (s.tail === "curl") c.setGoal(1.05 + 0.45 * w, 0.55);
       else if (s.tail === "thin") low ? c.setGoal(-0.15, 0.32) : c.setGoal(0.35 + sway + 0.25 * w * (excited ? 1 : 0.3), 0.22);
       else if (s.tail === "bushy") low ? c.setGoal(1.0, 0.02) : c.setGoal(1.5 + sway * 0.5 + 0.2 * w * (excited ? 1 : 0.2), -0.1);
       else if (s.tail === "ringed") low ? c.setGoal(-0.3, 0.38) : c.setGoal(-0.55 + sway + 0.3 * w * (excited ? 1 : 0.3), 0.3);
@@ -1478,23 +1538,35 @@ class CritterRig {
     const s = this.s, C2 = this.col;
     ctx.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * ox, dpr * oy); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.globalAlpha = 1;
     if (s.floaty) { const air = Math.min(Math.max(p.rootY, 0) / 40, 0.6); fillP(ctx, ellPath(p.rootX, 1.5, s.torso[0] * 1.2 * (1 - air * 0.5) + 14, 2.4), `rgba(0,0,0,${0.1 * (1 - air)})`); }
-    else shadow(ctx, p, s.torso[0] * 2.6);
+    else shadow(ctx, p, s.torso[0] * 2.6 * (1 + 0.55 * p.lie));
+    // Lying down (Sleep): four-legged creatures curl up, head on the floor at the front and tail
+    // wrapped round; birds roost; the fish settles on the floor (see update). Mirrors CritterRig.swift.
+    const L = clamp(p.lie, 0, 1), roost = s.limbs === "wings", lying = L > 0.5, hasBody = s.torso[0] > 0;
+    this.cur = { rx: s.torso[0] * (1 + (roost ? 0.12 : 0.5) * L), ry: s.torso[1] * (1 - (roost ? 0.1 : 0.33) * L), x: roost ? 0 : s.torso[0] * 0.25 * L };
+    this.cur.y = lerp(s.torsoY, this.cur.ry + 1, hasBody ? L : 0);
+    const hx = lerp(p.turn * 4 + this.headDX, roost ? -s.torso[0] * 0.15 : -(s.torso[0] * 1.15 + 2), hasBody ? L : 0);
+    const hy = lerp(s.headY - p.headNod * 4, roost ? this.cur.y + this.cur.ry * 0.8 + s.headR[1] * 0.4 : s.headR[1] * 0.8 + 1, hasBody ? L : 0);
     const back = rootFrame(ctx, p);
-    ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx); ctx.restore();
-    this.drawLegs(ctx, p);
+    if (!(lying && !roost)) { ctx.save(); ctx.translate(0, -9 * p.sit); this.drawTail(ctx); ctx.restore(); }
+    if (!lying) this.drawLegs(ctx, p);
     bodyFrame(ctx, p);
     const lF = p.armLAngle < -0.15 || p.armLAngle > 2, rF = p.armRAngle < -0.15 || p.armRAngle > 2;
-    if (!lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (!rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend);
+    if (!lying) { if (!lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (!rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend); }
     this.drawTorso(ctx, p, back);
-    ctx.save(); ctx.translate(p.turn * 4 + this.headDX, s.headY - p.headNod * 4); ctx.rotate(-p.headTilt); this.drawHead(ctx, p, back); ctx.restore();
+    if (lying && !roost) {
+      if (s.tail !== "fin") this.drawTail(ctx, true);
+      if (s.limbs !== "fins") for (const dx of [-6, 3]) paint(ctx, ellPath(hx + dx + 4, 3.2, 5, 3.2), s.limbs === "hooves" ? C2.hoof : C2.fur, C2.ink, 1.3);
+    }
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(-p.headTilt + (roost ? 0.12 : 0.28) * L); this.drawHead(ctx, p, back); ctx.restore();
     if (!back) held(ctx, p, 0, 0, 0.9, 0, s.hold[0], s.hold[1]);
-    if (lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend);
+    if (!lying) { if (lF) this.drawArm(ctx, -1, p.armLAngle, p.armLBend); if (rF) this.drawArm(ctx, 1, p.armRAngle, p.armRBend); }
     if (!back) heldFood(ctx, p, s.hold[0], s.headY - 8);
     ctx.restore(); ctx.restore();
     for (const q of parts) particle(ctx, q);
   }
-  drawTail(ctx) {
-    const s = this.s, C2 = this.col, ty = s.torsoY - s.torso[1] * 0.55, tx = s.torso[0] * 0.55, c = this.tail;
+  drawTail(ctx, wrapped = false) {
+    const s = this.s, C2 = this.col, c = this.tail, cur = this.cur || { x: 0, rx: s.torso[0] };
+    const ty = wrapped ? 5 : s.torsoY - s.torso[1] * 0.55, tx = wrapped ? cur.x + cur.rx * 0.85 : s.torso[0] * 0.55;
     if (s.tail === "curl" || s.tail === "thin") {
       const sp = smoothSpine(c.points(tx, ty)), w = s.tail === "curl" ? 5.5 : 4.2;
       strokeP(ctx, sp, C2.ink, w + 3); strokeP(ctx, sp, C2.fur, w);
@@ -1554,7 +1626,11 @@ class CritterRig {
     }
   }
   drawTorso(ctx, p, back) {
-    const s = this.s, C2 = this.col, ex = this.ex, [rx, ry] = s.torso, y = s.torsoY; if (rx <= 0) return;
+    const s = this.s, C2 = this.col, ex = this.ex, cur = this.cur || { rx: s.torso[0], ry: s.torso[1], x: 0, y: s.torsoY }, rx = cur.rx, ry = cur.ry, y = cur.y; if (rx <= 0) return;
+    ctx.save(); ctx.translate(cur.x, 0); this.drawTorsoShape(ctx, p, back, rx, ry, y); ctx.restore();
+  }
+  drawTorsoShape(ctx, p, back, rx, ry, y) {
+    const s = this.s, C2 = this.col, ex = this.ex;
     const fluffy = ex.has("wool") || ex.has("shaggy"), body = fluffy ? fluff(0, y, rx, ry, 18, 1.4, this.t * 3, 0.15) : ellPath(0, y, rx, ry);
     paint(ctx, body, C2.fur, C2.ink); ctx.save(); ctx.clip(body);
     fillP(ctx, ellPath(p.turn * 4 + rx * 0.3, y - ry * 0.75, rx * 1.1, ry * 0.45), C2.shade);
@@ -1633,6 +1709,7 @@ class CritterRig {
       paint(ctx, l, C2.accent, C2.ink, 1.4); ctx.restore();
     }
     miniSprout(ctx, 0, ry - 0.5 + (ex.has("wool") ? 3 : 0), p.sproutBend + p.headTilt * 0.4, 0.85);
+    drawHeadphones(ctx, rx + 1, 0, ry + 5, p.headphones);
   }
   drawMuzzle(ctx, p, fx) {
     const s = this.s, C2 = this.col, o = clamp(p.mouthOpen, 0, 1);
@@ -1867,6 +1944,7 @@ function held(ctx, p, bx, by, bk, cx, cy, ck) {
   if (!(p.propAmount > 0.01)) return;
   if (p.prop === 1) bucketAt(ctx, p.propAmount, bx, by, bk);
   else if (p.prop === 2 && p.clock) drawClock(ctx, p.clock, cx, cy, ck, p.propAmount);
+  else if (p.prop === 5) drawBook(ctx, cx, cy + 2, ck * 0.95, p.propPhase, p.propAmount);
 }
 
 // ---------- alarm sounds (synthesized; same formulas as AlarmSound.swift) ----------
@@ -1989,7 +2067,39 @@ const FOOD_ART = {
   },
 };
 // Snacks go in front of the paws so they read as held up to the mouth.
-function heldFood(ctx, p, y, mouth, k = 1.1) { if (p.prop === 3 && p.food && p.propAmount > 0.01) drawFood(ctx, p.food, 0, lerp(y - 2, mouth - 5, p.food.lift), k, p.propAmount); }
+function heldFood(ctx, p, y, mouth, k = 1.1, lk = 1.05) { if (p.prop === 4 && p.propAmount > 0.01) drawLaptop(ctx, 0, 21, lk, p.propAmount); if (p.prop === 3 && p.food && p.propAmount > 0.01) drawFood(ctx, p.food, 0, lerp(y - 2, mouth - 5, p.food.lift), k, p.propAmount); }
+
+// ---------- mode props: laptop, book, headphones (mirror Props.swift) ----------
+const PINK = "#4b2d28";
+function drawLaptop(ctx, cx, cy, k, alpha) {
+  if (alpha <= 0.01) return; ctx.save(); ctx.globalAlpha *= clamp(alpha, 0, 1); ctx.translate(cx, cy); ctx.scale(k, k);
+  paint(ctx, rrect(-19, -13, 38, 4.5, 2), "#aeb7c4", PINK, 1.3);
+  paint(ctx, rrect(-16.5, -10, 33, 22, 3), "#d9dfe7", PINK, 1.5);
+  fillP(ctx, rrect(-14.5, 6, 29, 3.5, 1.5), "rgba(255,255,255,0.45)");
+  miniSprout(ctx, 0, -4, 0.1, 0.6); ctx.restore();
+}
+function drawBook(ctx, cx, cy, k, turn, alpha) {
+  if (alpha <= 0.01) return; ctx.save(); ctx.globalAlpha *= clamp(alpha, 0, 1); ctx.translate(cx, cy); ctx.scale(k, k);
+  if (turn > 0.01 && turn < 0.99) {
+    const x = lerp(12, -12, turn), h = 13 * Math.sin(Math.PI * turn), pg = new Path2D();
+    pg.moveTo(0, 9); pg.quadraticCurveTo(x * 0.15, 9 + h * 1.05, x, 9 + h); pg.quadraticCurveTo(x * 1.05, 9 + h * 0.5, x * 0.92, 9); pg.closePath();
+    paint(ctx, pg, "#fffdf6", PINK, 1);
+  }
+  for (const side of [-1, 1]) paint(ctx, rrect(side < 0 ? -14 : 0, -9.5, 14, 19, 2), "#4f8fc0", PINK, 1.4);
+  fillP(ctx, rrect(-14, 8.6, 28, 1.6, 0.8), "#fffdf6");
+  paint(ctx, rrect(-1.6, -9.5, 3.2, 19, 1), "#2f6c99", PINK, 1);
+  paint(ctx, ellPath(7, 0.5, 3.4, 3.4), "#f2c14e", PINK, 1);
+  for (const y of [-4.5, -6.5]) strokeP(ctx, linePath([[3, y], [11, y]]), "rgba(255,255,255,0.6)", 1);
+  ctx.restore();
+}
+function drawHeadphones(ctx, w, cupY, top, alpha, k = 1) {
+  if (alpha <= 0.01) return; ctx.save(); ctx.globalAlpha *= clamp(alpha, 0, 1);
+  const band = new Path2D(); band.moveTo(-w, cupY + 3); band.bezierCurveTo(-w, top + (top - cupY) * 0.35, w, top + (top - cupY) * 0.35, w, cupY + 3);
+  ctx.lineCap = "round"; strokeP(ctx, band, PINK, 5.2 * k); strokeP(ctx, band, "#3e4452", 3.2 * k);
+  for (const side of [-1, 1]) { paint(ctx, rrect(side * w - 3.6 * k, cupY - 6 * k, 7.2 * k, 12 * k, 3.2 * k), "#ef7f6a", PINK, 1.4);
+    fillP(ctx, rrect(side * w - 1.2 * k, cupY - 3.5 * k, 2.4 * k, 7 * k, 1.2 * k), "rgba(255,255,255,0.35)"); }
+  ctx.restore();
+}
 
 // ---------- typing ----------
 class Typing {
@@ -2164,19 +2274,24 @@ class Engine {
     if (st === "carried") return ["land", 0];
     // A ringing alarm beats everything else; a running timer is held up (pets still play).
     if (p.timer && p.timer.ringing) { this.queue = []; return ["alarm", 0]; }
+    if (p.mode === "lockedIn") { this.queue = []; return ["study", 0]; }   // nothing else gets through
     // A snack is always worth stopping for (it even wakes them), unless they're full.
     if (p.fed) { this.queue = []; this.feedSerial++; const full = this.isFull; if (!full) this.fullness += 1;
       return ["eat", eatVariant(FOODS.findIndex(f => f[0] === p.fed.food), p.fed.fav, full, this.feedSerial)]; }
     const d = ONESHOT[st];
     if (d && el < d && !(p.clicked && ["lookAround", "stretch", "yawn"].includes(st))) return [st, this.variant];
     if (d && this.queue.length) return this.queue.shift();
-    if (p.clicked && now - this.lastHappy > 1) { this.lastHappy = now; this.queue = []; return ["happy", 0]; }
+    if (p.clicked && now - this.lastHappy > 1 && p.mode !== "sleep") { this.lastHappy = now; this.queue = []; return ["happy", 0]; }
     if (p.timer) { this.queue = []; return ["timer", 0]; }
     if (st === "alarm") return ["happy", 0];
+    if (p.mode === "sleep") { this.queue = []; return ["sleep", 1]; }
+    if (p.mode === "work") return ["work", 0];
+    if (p.mode === "reading") return ["study", 0];
+    const headphones = p.mode === "headphones", calm = s.intensity < 0.8;
     if (s.paused) return ["idle", 0];
     const c = p.cursor, size = p.size, busy = ["dance", "popcorn", "walk"];
-    if (c && st !== "sleep") {
-      if (c.dist < 0.42 * size && c.speed > 40 && now - this.lastSurprise > 30 && !busy.includes(st)) { this.lastSurprise = now; this.curiousStart = now; return ["surprise", 0]; }
+    if (c && st !== "sleep" && !headphones) {
+      if (!calm && c.dist < 0.42 * size && c.speed > 40 && now - this.lastSurprise > 30 && !busy.includes(st)) { this.lastSurprise = now; this.curiousStart = now; return ["surprise", 0]; }
       const enter = c.dist < 0.95 * size, stay = c.dist < 1.3 * size;
       this.farSince = stay ? null : (this.farSince ?? now);
       if (st === "curious") {
@@ -2184,13 +2299,13 @@ class Engine {
         if (now - this.curiousStart >= 10) this.curiousCool = now + 20; else if (!lost) return ["curious", 0];
       } else if (enter) {
         this.nearSince = this.nearSince ?? now;
-        if ((now - this.nearSince > 1.2 || now - this.lastSurprise < 3) && !busy.includes(st) && now > this.curiousCool) { this.curiousStart = now; return ["curious", 0]; }
+        if ((now - this.nearSince > (calm ? 2.5 : 1.2) || now - this.lastSurprise < 3) && !busy.includes(st) && now > this.curiousCool) { this.curiousStart = now; return ["curious", 0]; }
       } else if (!stay) this.nearSince = null;
     } else { this.nearSince = null; if (st === "curious" && el < 2.5) return ["curious", 0]; }
     if (st === "sleep" && p.idle < 2) { this.queue = [["stretch", 0]]; return ["yawn", 0]; }
     const a = p.audio;
-    if (s.music && a.kind === "music") return ["dance", 1];
-    if (s.speech) {
+    if (s.music && a.kind === "music" && !headphones) return ["dance", 1];
+    if (s.speech && !headphones) {
       if (a.kind === "speech" || a.speech > 0.45) this.lastSpeech = now;
       const recent = now - this.lastSpeech < 4;
       if (a.program > 75 && (a.kind !== "silence" || recent)) {
@@ -2243,17 +2358,17 @@ class Engine {
   lookAt(p, s) {
     const now = p.now, st = this.state;
     if (st === "listen" || st === "popcorn") return { x: p.center.x * 0.8, y: p.center.y * 0.8 };
-    if (["sleep", "stretch", "yawn", "lookAround", "carried", "land", "alarm", "eat"].includes(st)) return null;
+    if (["sleep", "stretch", "yawn", "lookAround", "carried", "land", "alarm", "eat", "study"].includes(st)) return null;
     if (st === "curious" || st === "surprise") return p.cursor ? this.cursorDir(p.cursor, p.size) : null;
-    if (s.paused) return null;
-    const c = p.cursor;
-    if (c && c.dist < 4 * p.size && now > this.ignoreUntil) {
+    if (s.paused || (p.mode && p.mode !== "normal" && p.mode !== "work")) return p.mode === "headphones" ? this.glanceAt(p) : null;
+    const c = p.cursor, calm = s.intensity < 0.8;
+    if (c && c.dist < 4 * p.size && now > this.ignoreUntil && (p.mode || "normal") === "normal") {
       if (c.speed > 60) {
-        if (now > this.attUntil) { if (this.r.chance(0.7)) this.attStart = now; else { this.ignoreUntil = now + 3; return this.glanceAt(p); } }
+        if (now > this.attUntil) { if (this.r.chance(calm ? 0.35 : 0.7)) this.attStart = now; else { this.ignoreUntil = now + 3; return this.glanceAt(p); } }
         this.attUntil = now + 2.5;
       }
       if (now - this.attStart > 9 && now < this.attUntil) { this.ignoreUntil = now + 12; this.attUntil = now; }
-      if (now < this.attUntil) return this.cursorDir(c, p.size);
+      if (now < this.attUntil) { const d = this.cursorDir(c, p.size), m = calm ? 0.6 : 1; return { x: d.x * m, y: d.y * m }; }
     }
     return this.glanceAt(p);
   }
@@ -2306,7 +2421,7 @@ stage.addEventListener("pointerleave", () => { if (!st.dragging) st.mouse = null
 stage.addEventListener("pointerdown", e => {
   const r = stage.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, sc = charSize() / 104;
   const pose = st.disp || anim.last, ux = (mx - st.x) / sc, uy = (groundY() - my) / sc;
-  if (!rig.hit(ux, uy, pose)) return;
+  if (!rig.hit(ux, uy, pose) || isLocked()) return;   // Locked In: no tapping or dragging
   stage.setPointerCapture(e.pointerId); st.down = [mx, my]; st.dragOff = [mx - st.x, my - groundY()]; st.pending = true; st.lastPX = mx; st.lastPT = e.timeStamp;
 });
 function onDragMove(e) {
@@ -2441,6 +2556,39 @@ setInterval(() => {
 }, 250);
 refreshTimer();
 
+// ----- modes & Locked In -----
+settings.mode = store.get("mode", "normal");
+let lockUntil = store.get("lockUntil", 0);
+const modePicker = document.getElementById("modePicker"), lockBtn = document.getElementById("lockBtn"), lockLeft = document.getElementById("lockLeft"), modeHint = document.getElementById("modeHint");
+const isLocked = () => Date.now() < lockUntil;
+const currentMode = () => isLocked() ? "lockedIn" : settings.mode;
+function refreshMode() {
+  const locked = isLocked();
+  document.querySelector(".panel").classList.toggle("locked", locked);
+  for (const b of modePicker.children) b.setAttribute("aria-pressed", String(!locked && b.dataset.mode === settings.mode));
+  lockBtn.textContent = locked ? "End early" : "🔒 Lock in for 20 min";
+  lockBtn.classList.toggle("primary", !locked);
+  lockLeft.hidden = !locked; if (locked) lockLeft.textContent = "🔒 " + BuddyTimer.format((lockUntil - Date.now()) / 1000, true);
+  const nm = CHARACTERS.find(c => c.id === charId).name;
+  modeHint.textContent = locked ? `Locked in. ${nm} is studying quietly and can't be tapped, dragged or fed until the time's up.`
+    : { normal: "What are you up to? Your companion will match it.", sleep: `${nm} is fast asleep, curled up.`, headphones: `Headphones on: ${nm} is in their own world.`,
+        work: `${nm} is busy typing away.`, reading: `${nm} has their nose in a book.` }[settings.mode];
+}
+modePicker.addEventListener("click", e => { const m = e.target.closest("button")?.dataset.mode; if (!m || isLocked()) return; settings.mode = m; store.set("mode", m); refreshMode(); });
+lockBtn.addEventListener("click", () => {
+  if (isLocked()) {
+    const left = Math.ceil((lockUntil - Date.now()) / 60000);
+    if (!confirm(`End Locked In early? You have ${left} minute${left === 1 ? "" : "s"} left. Stay focused, you've got this.`)) return;
+    lockUntil = 0;
+  } else {
+    if (!confirm("Lock in for 20 minutes? Your companion will study quietly and you won't be able to tap, drag or feed them until it's over.")) return;
+    lockUntil = Date.now() + 20 * 60 * 1000;
+  }
+  store.set("lockUntil", lockUntil); refreshMode();
+});
+setInterval(() => { if (lockUntil && !isLocked()) { lockUntil = 0; store.set("lockUntil", 0); } refreshMode(); }, 1000);
+refreshMode();
+
 // ----- feeding -----
 const foodPicker = document.getElementById("foodPicker"), feedHint = document.getElementById("feedHint");
 for (const [id, name] of FOODS) {
@@ -2450,7 +2598,7 @@ for (const [id, name] of FOODS) {
   const star = document.createElement("span"); star.className = "fav"; star.textContent = "★"; star.hidden = true;
   const l = document.createElement("span"); l.textContent = name;
   b.append(cv, l, star); foodPicker.appendChild(b);
-  b.addEventListener("click", () => { st.fed = { food: id, fav: (FAVORITES[charId] || []).includes(id) }; });
+  b.addEventListener("click", () => { if (!isLocked()) st.fed = { food: id, fav: (FAVORITES[charId] || []).includes(id) }; });
 }
 let feedKey = "";
 function refreshFeed() {
@@ -2537,7 +2685,7 @@ function tick(now) {
   const hearing = st.audioOn && !alarmSrc && now >= ignoreAudioUntil;   // never mistake our own alarm for music
   const audio = hearing ? analyzer.scene : { kind: "silence", speech: 0, program: 0, excite: 0, bpm: 0 };
   const p = { now, idle: now - st.lastInput, typing: typing.update(now, now - st.lastKey), cursor, audio, dragging: st.dragging,
-    clicked: st.clicked, timer: timer.cue(wallNow(), settings.clockStyle), fed: st.fed, size, roomL: st.x - size * 0.45, roomR: W - st.x - size * 0.45, center: { x: cdx / cl, y: cdy / cl } };
+    clicked: st.clicked, timer: timer.cue(wallNow(), settings.clockStyle), fed: isLocked() ? null : st.fed, mode: currentMode(), size, roomL: st.x - size * 0.45, roomR: W - st.x - size * 0.45, center: { x: cdx / cl, y: cdy / cl } };
   st.clicked = false; st.fed = null;
   st.out = engine.update(p, settings);
   anim.play(st.out.state, st.out.variant);
@@ -2554,7 +2702,7 @@ function loop(ts) {
     if (o.state === "walk" && !st.dragging) st.x = clamp(st.x + o.walk * dt, charSize() * 0.4, W - charSize() * 0.4);
     const inp = { look: o.look, intensity: settings.intensity, excite: o.excite, dragV: st.dragV, bpm: o.bpm,
       beatObs: o.anchor ? fract(o.anchor[0] + (now - o.anchor[1]) * o.bpm / 60) : null, beatConf: o.beatConf, energy: o.energy, music: o.music,
-      timer: timer.cue(wallNow(), settings.clockStyle) };
+      timer: timer.cue(wallNow(), settings.clockStyle), headphones: currentMode() === "headphones" };
     const sc = charSize() / 104;
     anim.anchorFn = (k, p) => rig.anchor(k, st.disp || p);
     const pose = anim.update(dt, inp);

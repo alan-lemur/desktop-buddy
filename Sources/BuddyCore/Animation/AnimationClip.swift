@@ -21,6 +21,9 @@ public struct AnimContext: Sendable {
     public var dragVelocity: Double = 0
     /// The running timer, when the character is holding the clock.
     public var timer: TimerCue?
+    /// The animator's smoothed look direction: use it for anything that should
+    /// turn toward the cursor gradually instead of flipping.
+    public var smoothLook = Vec2.zero
     public init() {}
 }
 
